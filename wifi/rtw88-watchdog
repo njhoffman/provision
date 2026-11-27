@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# rtw88-watchdog: replug a hung Realtek rtw88 USB Wi-Fi adapter. Follows the
+# kernel log; when an adapter logs "failed to get tx report from firmware"
+# COUNT times within WINDOW seconds (the firmware hang: the driver repeats it
+# every 2 s and the link stays down until the adapter is unplugged), it
+# de-authorizes its USB device and authorizes it again, which the kernel
+# treats as an unplug and replug. One reset per device per COOLDOWN seconds.
+#
+#   rtw88-watchdog            follow `journalctl -k -f` (as root; the
+#                             rtw88-watchdog.service unit runs it)
+#   rtw88-watchdog --stdin    read journalctl -o short-unix lines from stdin
+#
+# Environment: RTW88_WATCHDOG_COUNT (3), RTW88_WATCHDOG_WINDOW (20),
+# RTW88_WATCHDOG_COOLDOWN (120), RTW88_WATCHDOG_DELAY (2, seconds between
+# de-authorizing and authorizing), RTW88_WATCHDOG_SYSFS (/sys/bus/usb/devices).
+# Installed by ~/.shell/deploy (steps/77-wifi.sh) as /usr/local/sbin/rtw88-watchdog.
+
+set -uo pipefail
+
+COUNT=${RTW88_WATCHDOG_COUNT:-3}
+WINDOW=${RTW88_WATCHDOG_WINDOW:-20}
+COOLDOWN=${RTW88_WATCHDOG_COOLDOWN:-120}
+DELAY=${RTW88_WATCHDOG_DELAY:-2}
+SYSFS=${RTW88_WATCHDOG_SYSFS:-/sys/bus/usb/devices}
+
+# "<epoch>.<usec> host kernel: rtw88_8822bu 5-1:1.0: failed to get tx report from firmware"
+# (the driver is rtw88_<chip>u on kernel 7.0, rtw_<chip>u on 6.8).
+LINE_RE='^([0-9]+)(\.[0-9]+)? .*(rtw(88)?_[0-9a-z]+u) ([0-9]+-[0-9.]+):[0-9]+\.[0-9]+: failed to get tx report from firmware'
+
+declare -A hits=() last_reset=()
+
+log() { printf 'rtw88-watchdog: %s\n' "$*"; }
+
+# Replug USB device DEV (5-1) through its authorized attribute.
+reset_device() {
+  local dev=$1 auth="$SYSFS/$1/authorized"
+  if [[ ! -w $auth ]]; then
+    log "$dev: cannot write $auth; not reset"
+    return 1
+  fi
+  echo 0 >"$auth" || return 1
+  sleep "$DELAY"
+  echo 1 >"$auth" || return 1
+  log "$dev: replugged"
+}
+
+# One log line at its journal time: count the hang lines per device and reset
+# a device that reached COUNT within WINDOW, unless it was reset within COOLDOWN.
+handle() {
+  [[ $1 =~ $LINE_RE ]] || return 0
+  local t=${BASH_REMATCH[1]} driver=${BASH_REMATCH[3]} dev=${BASH_REMATCH[5]} kept=() s
+  for s in ${hits[$dev]:-}; do
+    ((t - s < WINDOW)) && kept+=("$s")
+  done
+  kept+=("$t")
+  hits[$dev]=${kept[*]}
+  ((${#kept[@]} >= COUNT)) || return 0
+  if [[ -n ${last_reset[$dev]:-} ]] && ((t - ${last_reset[$dev]} < COOLDOWN)); then
+    return 0
+  fi
+  log "$dev ($driver): firmware hang (${#kept[@]} tx report failures in ${WINDOW}s), replugging"
+  last_reset[$dev]=$t
+  hits[$dev]=
+  reset_device "$dev"
+}
+
+if [[ ${1:-} == --stdin ]]; then
+  while IFS= read -r line; do handle "$line"; done
+  exit 0
+fi
+
+while IFS= read -r line; do
+  handle "$line"
+done < <(journalctl -k -f -n 0 -o short-unix)
+log "journalctl ended"
+exit 1

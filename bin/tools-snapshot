@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# tools-snapshot [-o DIR] [--dry-run]: write this host's globally installed
+# command-line tools to manifest/toolsets/ (or DIR), for
+# `deploy --with toolsets` to install on other hosts:
+#
+#   cargo.list  CRATE<TAB>BINS<TAB>SOURCE   cargo install --list (SOURCE: - for crates.io, else a git URL)
+#   go.list     BINARY<TAB>PACKAGE           ~/go/bin, each binary's main package (go version -m)
+#   uv.list     TOOL<TAB>WITH<TAB>SOURCE     uv tool list --show-with (WITH: comma-separated, or -;
+#                                            SOURCE: - for PyPI, else a git URL, from the tool's receipt)
+#   pnpm.list   PACKAGE                      pnpm's global packages
+#
+# Left out: whatever deploy already installs (a packages.tsv row naming the
+# command or the package), and the names in TOOLSETS_SNAPSHOT_SKIP (recipes and
+# project repos: alacritty, audit). A crate or uv tool installed from a local
+# clone is listed with that clone's origin URL as its git SOURCE; one with no
+# remote is left out (noted on stderr). --dry-run prints the lists instead of writing.
+set -euo pipefail
+
+root=${PROVISION_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}
+out=$root/manifest/toolsets
+manifest=$root/manifest/packages.tsv
+dry=0
+while (($#)); do
+  case $1 in
+    -o) out=$2; shift ;;
+    --dry-run) dry=1 ;;
+    -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "tools-snapshot: unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+skip=" ${TOOLSETS_SNAPSHOT_SKIP:-alacritty audit} "
+
+# Commands and package sources deploy's manifest already covers. Its columns
+# are tab-separated with runs of tabs (whitespace IFS collapses them): cmds,
+# tier, method, source, ...
+declare -A have_cmd=() have_pkg=()
+while IFS=$'\t' read -r cmds _ method source _; do
+  [[ -z $cmds || $cmds == \#* ]] && continue
+  IFS=, read -ra list <<<"$cmds"
+  for c in "${list[@]}"; do [[ $c != - ]] && have_cmd[$c]=1; done
+  [[ -n ${source:-} && $source != - ]] && have_pkg[$method:$source]=1
+done <"$manifest"
+
+skipped() { [[ $skip == *" $1 "* ]]; }
+
+# remote_url DIR: the origin of the git clone DIR is in, as an https URL
+# (git@host:o/r(.git) and ssh://git@host/o/r forms rewritten), or 1.
+remote_url() {
+  local url
+  url=$(git -C "$1" remote get-url origin 2>/dev/null) || return 1
+  [[ -n $url ]] || return 1
+  url=${url%.git}
+  case $url in
+    git@*:*) url=${url#git@}; url=https://${url/://} ;;
+    ssh://git@*) url=https://${url#ssh://git@} ;;
+  esac
+  printf '%s\n' "$url"
+}
+
+# local_source NAME DIR: DIR's remote URL, or 1 with a note on stderr.
+local_source() {
+  remote_url "$2" && return 0
+  echo "tools-snapshot: $1 was built from ${2/#$HOME/\~}, which has no origin remote; left out" >&2
+  return 1
+}
+
+cargo_list() {
+  has_cargo || return 0
+  cargo install --list | awk '
+    /^[^ ]/ { if (crate != "") print crate "\t" bins "\t" src
+              crate = $1; bins = ""; src = "-"
+              if (match($0, /\(git\+[^)#?]*/)) src = substr($0, RSTART + 5, RLENGTH - 5)
+              else if (match($0, /\(\/[^)]*\)/)) src = "path:" substr($0, RSTART + 1, RLENGTH - 2)
+              next }
+    /^    / { bins = bins (bins == "" ? "" : ",") $1 }
+    END { if (crate != "") print crate "\t" bins "\t" src }' |
+    while IFS=$'\t' read -r crate bins src; do
+      skipped "$crate" && continue
+      [[ -n ${have_pkg[cargo:$crate]:-} ]] && continue
+      local b covered=1
+      IFS=, read -ra bl <<<"$bins"
+      for b in "${bl[@]}"; do [[ -n ${have_cmd[$b]:-} ]] || covered=0; done
+      ((covered)) && continue
+      if [[ $src == path:* ]]; then src=$(local_source "$crate" "${src#path:}") || continue; fi
+      printf '%s\t%s\t%s\n' "$crate" "$bins" "$src"
+    done
+}
+has_cargo() { command -v cargo >/dev/null 2>&1; }
+
+go_list() {
+  local gobin=${GOBIN:-$(go env GOPATH 2>/dev/null)/bin} b pkg name
+  command -v go >/dev/null 2>&1 && [[ -d $gobin ]] || return 0
+  for b in "$gobin"/*; do
+    [[ -f $b && -x $b ]] || continue
+    name=${b##*/}
+    skipped "$name" && continue
+    [[ -n ${have_cmd[$name]:-} ]] && continue
+    pkg=$(go version -m "$b" 2>/dev/null | awk '$1 == "path" { print $2; exit }')
+    [[ -n $pkg ]] || continue
+    [[ -n ${have_pkg[go:$pkg]:-} ]] && continue
+    printf '%s\t%s\n' "$name" "$pkg"
+  done
+}
+
+# uv_source TOOL: where the tool's receipt says it came from: "-" (an index),
+# "git URL" or "path DIR".
+uv_source() {
+  local receipt
+  receipt=$(uv tool dir 2>/dev/null)/$1/uv-receipt.toml
+  [[ -f $receipt ]] || { echo -; return 0; }
+  python3 -c '
+import sys, tomllib
+name, path = sys.argv[1], sys.argv[2]
+with open(path, "rb") as f:
+    reqs = tomllib.load(f).get("tool", {}).get("requirements", [])
+req = next((r for r in reqs if r.get("name") == name), reqs[0] if reqs else {})
+local = req.get("directory") or req.get("editable") or req.get("path")
+if req.get("git"):
+    print("git", req["git"].split("?")[0].split("#")[0])
+elif local:
+    print("path", local)
+else:
+    print("-")' "$1" "$receipt"
+}
+
+uv_list() {
+  command -v uv >/dev/null 2>&1 || return 0
+  local kind where src
+  uv tool list --show-with 2>/dev/null | awk '
+    /^[^ -]/ { tool = $1; w = "-"
+               if (match($0, /\[with: [^]]*\]/)) { w = substr($0, RSTART + 7, RLENGTH - 8); gsub(/, /, ",", w) }
+               print tool "\t" w }' |
+    while IFS=$'\t' read -r tool with; do
+      skipped "$tool" && continue
+      [[ -n ${have_pkg[uv:$tool]:-} ]] && continue
+      read -r kind where <<<"$(uv_source "$tool")"
+      case $kind in
+        git) src=$where ;;
+        path) src=$(local_source "$tool" "$where") || continue ;;
+        *) src=- ;;
+      esac
+      printf '%s\t%s\t%s\n' "$tool" "$with" "$src"
+    done
+}
+
+pnpm_list() {
+  command -v pnpm >/dev/null 2>&1 || return 0
+  pnpm ls -g --depth 0 --json 2>/dev/null | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+d = d[0] if isinstance(d, list) and d else d
+for name in sorted((d or {}).get("dependencies", {})):
+    print(name)' |
+    while read -r pkg; do
+      skipped "$pkg" && continue
+      # pnpm itself is the tools step's (pnpm add -g pnpm is refused: self-update).
+      [[ $pkg == pnpm ]] && continue
+      [[ -n ${have_pkg[pnpm:$pkg]:-} ]] && continue
+      printf '%s\n' "$pkg"
+    done
+}
+
+write() {
+  local name=$1 header=$2 body
+  body=$("${name}_list" | sort -u)
+  if ((dry)); then
+    printf '== %s.list (%s)\n%s\n' "$name" "$(grep -c . <<<"$body" || true)" "$body"
+    return 0
+  fi
+  mkdir -p "$out"
+  {
+    printf '# %s\n' "$header"
+    printf '# Written by scripts/tools-snapshot on %s (%s); prune freely, it is reread as is.\n' "$(uname -n)" "$(date +%F)"
+    [[ -n $body ]] && printf '%s\n' "$body"
+  } >"$out/$name.list"
+  printf '%s.list: %s\n' "$name" "$(grep -c . <<<"$body" || true)"
+}
+
+write cargo 'CRATE<TAB>BINS<TAB>SOURCE (- = crates.io): cargo crates for deploy --with toolsets'
+write go 'BINARY<TAB>PACKAGE: go install PACKAGE@latest for deploy --with toolsets'
+write uv 'TOOL<TAB>WITH<TAB>SOURCE (WITH comma-separated, - = none; SOURCE - = PyPI, else a git URL): uv tool install for deploy --with toolsets'
+write pnpm 'PACKAGE: pnpm add -g for deploy --with toolsets'

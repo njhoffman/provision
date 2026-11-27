@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Integration test: deploy into fresh containers, twice each. The first run
+# must finish with no failures; the second must too, and must find the
+# packages, tools and rc links already in place (idempotency).
+#
+# Usage: docker/run-docker [--tier minimal|full] [image ...]
+#        default images: debian:12 debian:13 ubuntu:24.04
+# Set GITHUB_TOKEN to avoid the 60 req/h anonymous GitHub API limit.
+# The shell configuration comes from $SHELL_ROOT (default ~/.shell).
+
+set -uo pipefail
+
+root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+shell_root=${SHELL_ROOT:-$HOME/.shell}
+[[ -d $shell_root ]] || { printf 'run-docker: no shell configuration at %s\n' "$shell_root" >&2; exit 2; }
+
+# The build context: both trees side by side, without bytecode or test helpers
+ctx=$(mktemp -d)
+trap 'rm -rf "$ctx"' EXIT
+mkdir "$ctx/shell" "$ctx/provision"
+for pair in "$shell_root:shell" "$root:provision"; do
+  tar -C "${pair%:*}" --exclude='*.zwc' --exclude='tests/bats-helpers' -cf - . | tar -C "$ctx/${pair##*:}" -xf -
+done
+tier=minimal
+if [[ ${1:-} == --tier ]]; then
+  tier=$2
+  shift 2
+fi
+images=("$@")
+((${#images[@]})) || images=(debian:12 debian:13 ubuntu:24.04)
+
+out_dir="${XDG_CACHE_HOME:-$HOME/.cache}/shell/deploy-test"
+mkdir -p "$out_dir"
+results=()
+rc=0
+
+for image in "${images[@]}"; do
+  tag="shell-deploy-test:${image//[:\/]/-}"
+  log="$out_dir/${image//[:\/]/-}-$tier.log"
+  printf '\n━━ %s (tier %s) ━━\n' "$image" "$tier"
+  if ! docker build -q --build-arg BASE="$image" -t "$tag" -f "$root/docker/Dockerfile" "$ctx" >"$log" 2>&1; then
+    results+=("✗ $image: image build failed (see $log)")
+    rc=1
+    continue
+  fi
+  # DEPLOY_GUI=0: the container has no display. Without the pin, the first run's display
+  # manager makes graphical.target the default, and the second run would see a GUI host
+  # and do the fonts and the login screen for the first time.
+  docker run --rm -t ${GITHUB_TOKEN:+-e GITHUB_TOKEN} -e DEPLOY_GUI=0 "$tag" bash -c "
+      ~/git/provision/deploy --yes --tier $tier; first=\$?
+      printf '\n\n######## SECOND RUN ########\n'
+      ~/git/provision/deploy --yes --tier $tier; second=\$?
+      exit \$(( first * 10 + second ))" 2>&1 | tee -a "$log"
+  status=${PIPESTATUS[0]}
+  # Items the second run's summary lists under "Changed". zinit refresh, zcompile and
+  # the completions step's three commands (fetch, generate, sync) run on every deploy
+  # by design; anything else means a step redid work it should have found in place.
+  unexpected=$(sed -n '/######## SECOND RUN/,$p' "$log" |
+    LC_ALL=C sed -E $'s/\e\\[[0-9;?]*[ -/]*[@-~]//g; s/\r//g' |
+    awk '/^  Changed$/ {on = 1; next} on && /^$/ {on = 0} on' |
+    grep -vE 'bootstrap \+ clone plugins|zcompile|configured completion sources|native completions|active completion links' || true)
+  if ((status != 0)); then
+    results+=("✗ $image: deploy exited $status (first*10+second; see $log)")
+    rc=1
+  elif [[ -n $unexpected ]]; then
+    results+=("✗ $image: second run not idempotent:" "$unexpected")
+    rc=1
+  else
+    results+=("✓ $image: clean deploy, idempotent re-run")
+  fi
+done
+
+printf '\n━━ Results ━━\n'
+printf '  %s\n' "${results[@]}"
+exit "$rc"

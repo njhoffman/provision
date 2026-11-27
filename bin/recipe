@@ -1,0 +1,293 @@
+#!/usr/bin/env bash
+# recipe: browse and run the install recipes in this repo's recipes/.
+#
+#   recipe [list] [TAG] [--installed|--missing]   catalog, optionally by tag
+#   recipe search TERM                            match name, tags, description
+#   recipe show NAME                              catalog row + recipe file
+#   recipe install NAME... [-n] [-y] [--variant V] [--tag TAG]
+#                                                 print the commands, confirm, run
+#   recipe pick                                   fzf multi-select, then install
+#   recipe edit NAME                              open (or create) NAME.sh
+#   recipe tags                                   tag counts
+#   recipe check [NAME...] [--all] [--json]       do the sources still exist? (read-only)
+#
+# catalog.tsv rows: name method source tags description (tab separated, - for
+# empty). name is the command the program provides; it doubles as the
+# installed check. Methods:
+#   apt pkg...        ppa ppa:x/y pkg...    cargo crate|--git url    go module
+#   uv pkg [--with p] npm pkg (pnpm -g)     gem gem                  snap name [--classic]
+#   flatpak app-id    cmd shell-one-liner   link url (reference only)
+#   recipe            recipes/<name>.sh defines install [install_<variant>] [configure]
+#                     (run in a fresh RECIPE_TMP, removed afterwards; RECIPE_YES=1
+#                     under -y, for recipes that ask questions)
+
+set -euo pipefail
+
+PROVISION_ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+export PROVISION_ROOT
+RECIPE_ROOT=${RECIPE_ROOT:-$PROVISION_ROOT/recipes}
+CATALOG="$RECIPE_ROOT/catalog.tsv"
+METHODS=' apt ppa cargo go uv npm gem snap flatpak cmd link recipe '
+
+if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+  C_B=$'\e[1m' C_D=$'\e[2m' C_G=$'\e[32m' C_Y=$'\e[33m' C_C=$'\e[36m' C_R=$'\e[31m' C_0=$'\e[0m'
+else
+  C_B='' C_D='' C_G='' C_Y='' C_C='' C_R='' C_0=''
+fi
+
+die() { printf '%srecipe:%s %s\n' "$C_R" "$C_0" "$*" >&2; exit 1; }
+
+# rows [filter-awk-expr]: catalog rows as name\tmethod\tsource\ttags\tdesc
+rows() {
+  [[ -r $CATALOG ]] || die "no catalog at $CATALOG"
+  awk -F'\t+' -v OFS='\t' '/^[[:space:]]*(#|$)/ { next } { print $1, $2, $3, $4, $5 }' "$CATALOG"
+}
+
+row_for() {
+  rows | awk -F'\t' -v n="$1" '$1 == n { print; found = 1 } END { exit !found }'
+}
+
+is_installed() {
+  local name=$1 method=$2 source=$3
+  command -v "$name" >/dev/null 2>&1 && return 0
+  case $method in
+    apt | ppa)
+      local pkg
+      [[ $method == ppa ]] && source=${source#* }
+      pkg=${source%% *}
+      [[ $(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null) == installed ]]
+      ;;
+    flatpak) flatpak info "$source" >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+
+cmd_list() {
+  local tag='' want=''
+  for a in "$@"; do
+    case $a in
+      --installed) want=yes ;;
+      --missing) want=no ;;
+      *) tag=$a ;;
+    esac
+  done
+  local name method source tags desc mark n=0
+  while IFS=$'\t' read -r name method source tags desc; do
+    if [[ -n $tag ]] && [[ ",$tags," != *",$tag,"* ]]; then continue; fi
+    if is_installed "$name" "$method" "$source"; then mark="${C_G}*${C_0}"; [[ $want == no ]] && continue
+    else mark=' '; [[ $want == yes ]] && continue; fi
+    printf '%s %s%-22s%s %s%-8s%s %s%-22s%s %s\n' "$mark" "$C_B" "$name" "$C_0" "$C_C" "$method" "$C_0" \
+      "$C_D" "${tags//,/ }" "$C_0" "${desc/#-/}"
+    n=$((n + 1))
+  done < <(rows | sort -t$'\t' -k1,1)
+  printf '%s%d recipe(s); * = installed%s\n' "$C_D" "$n" "$C_0"
+}
+
+cmd_search() {
+  [[ $# -ge 1 ]] || die "usage: recipe search TERM"
+  local term=${1,,} name method source tags desc
+  while IFS=$'\t' read -r name method source tags desc; do
+    local hay="$name $tags $desc"
+    [[ ${hay,,} == *"$term"* ]] || continue
+    printf '%s%-22s%s %s%-8s%s %s\n' "$C_B" "$name" "$C_0" "$C_C" "$method" "$C_0" "${desc/#-/}"
+  done < <(rows | sort -t$'\t' -k1,1)
+}
+
+cmd_tags() {
+  rows | awk -F'\t' '{ n = split($4, t, ","); for (i = 1; i <= n; i++) if (t[i] != "-") c[t[i]]++ }
+    END { for (k in c) printf "%4d  %s\n", c[k], k }' | sort -k2
+}
+
+recipe_file() { printf '%s/%s.sh' "$RECIPE_ROOT" "$1"; }
+
+cmd_show() {
+  [[ $# -eq 1 ]] || die "usage: recipe show NAME"
+  local row name method source tags desc
+  row=$(row_for "$1") || die "no recipe named $1 (try: recipe search $1)"
+  IFS=$'\t' read -r name method source tags desc <<<"$row"
+  printf '%s%s%s  %s\n' "$C_B" "$name" "$C_0" "${desc/#-/}"
+  printf '%smethod%s %s   %stags%s %s   %sinstalled%s %s\n' "$C_D" "$C_0" "$method" "$C_D" "$C_0" "${tags//,/ }" \
+    "$C_D" "$C_0" "$(is_installed "$name" "$method" "$source" && echo yes || echo no)"
+  if [[ $method == recipe ]]; then
+    local f
+    f=$(recipe_file "$name")
+    printf '%sfile%s %s\n\n' "$C_D" "$C_0" "${f/#$HOME/\~}"
+    if command -v bat >/dev/null && [[ -t 1 ]]; then bat --style=plain --language=bash --paging=never "$f"; else cat "$f"; fi
+  else
+    printf '\n%s\n' "$(plan_for "$method" "$source")"
+  fi
+}
+
+# plan_for METHOD SOURCE: the shell command a catalog row installs with
+plan_for() {
+  local method=$1 source=$2
+  case $method in
+    apt) printf 'sudo apt-get install -y %s' "$source" ;;
+    ppa) printf 'sudo add-apt-repository -y %s && sudo apt-get update && sudo apt-get install -y %s' "${source%% *}" "${source#* }" ;;
+    cargo) printf 'cargo install --locked %s' "$source" ;;
+    go) [[ $source == *@* ]] && printf 'go install %s' "$source" || printf 'go install %s@latest' "$source" ;;
+    uv) printf 'uv tool install %s' "$source" ;;
+    npm) printf 'pnpm add -g %s' "$source" ;;
+    gem) printf 'gem install --user-install %s' "$source" ;;
+    snap) printf 'sudo snap install %s' "$source" ;;
+    flatpak) printf 'flatpak install -y flathub %s' "$source" ;;
+    cmd) printf '%s' "$source" ;;
+    link) printf '# reference only: %s' "$source" ;;
+    *) die "unknown method $method" ;;
+  esac
+}
+
+# Helpers available inside recipe files.
+recipe_helpers() {
+  cat <<'HELPERS'
+# src OWNER/REPO: clone (or update) into the ghq tree and cd there
+src() {
+  local repo=$1 root
+  root=$(git config --global ghq.root 2>/dev/null || echo "$HOME/ghq")
+  if command -v ghq >/dev/null; then ghq get -u "$repo" >&2; else
+    [[ -d $root/github.com/$repo ]] || git clone "https://github.com/$repo" "$root/github.com/$repo" >&2
+  fi
+  cd "$root/github.com/$repo"
+}
+# fetch URL: download into RECIPE_TMP (the recipe's working directory, made by
+# install_one) and cd there; prints the file name, so f=$(fetch URL) works
+fetch() {
+  RECIPE_TMP=${RECIPE_TMP:-$(mktemp -d)}
+  cd "$RECIPE_TMP" && curl -fL --remote-name "$1" >&2 && basename "$1"
+}
+# apt_repo NAME KEY_URL "deb ... line with {keyring}": signed-by apt source
+apt_repo() {
+  local name=$1 key=$2 line=$3 keyring="/etc/apt/keyrings/$1.gpg"
+  sudo install -d -m 0755 /etc/apt/keyrings
+  curl -fsSL "$key" | gpg --dearmor | sudo tee "$keyring" >/dev/null
+  printf '%s\n' "${line//\{keyring\}/$keyring}" | sudo tee "/etc/apt/sources.list.d/$name.list" >/dev/null
+  sudo apt-get update
+}
+desktop_entry() { mkdir -p ~/.local/share/applications && cat >~/.local/share/applications/"$1".desktop; }
+HELPERS
+}
+
+confirm() {
+  ((ASSUME_YES)) && return 0
+  local reply
+  read -r -p "${C_Y}run this?${C_0} [y/N] " reply </dev/tty
+  [[ $reply == [yY]* ]]
+}
+
+install_one() {
+  local name=$1 row method source tags desc
+  row=$(row_for "$name") || die "no recipe named $name (try: recipe search $name)"
+  IFS=$'\t' read -r name method source tags desc <<<"$row"
+  printf '\n%s== %s%s  %s%s%s\n' "$C_B" "$name" "$C_0" "$C_D" "${desc/#-/}" "$C_0"
+  if is_installed "$name" "$method" "$source" && ((!FORCE)); then
+    printf '%salready installed%s (use --force to run anyway)\n' "$C_G" "$C_0"
+    return 0
+  fi
+  if [[ $method == link ]]; then
+    printf 'reference only: %s\n' "$source"
+    return 0
+  fi
+  if [[ $method != recipe ]]; then
+    local plan
+    plan=$(plan_for "$method" "$source")
+    printf '%s$ %s%s\n' "$C_C" "$plan" "$C_0"
+    ((DRY_RUN)) && return 0
+    confirm || { echo skipped; return 0; }
+    bash -c "$plan"
+    return
+  fi
+  local f fn=install
+  f=$(recipe_file "$name")
+  [[ -r $f ]] || die "catalog says recipe but $f is missing"
+  [[ -n $VARIANT ]] && fn="install_$VARIANT"
+  local body
+  body=$(bash -c "$(recipe_helpers)"$'\n'". '$f'; declare -f $fn || exit 3; if declare -F configure >/dev/null; then declare -f configure; fi" 2>/dev/null) ||
+    die "$name has no function $fn"
+  printf '%s%s%s\n' "$C_C" "$body" "$C_0"
+  ((DRY_RUN)) && return 0
+  confirm || { echo skipped; return 0; }
+  # A scratch directory per recipe, made here so that fetch's cd inside
+  # $(fetch URL) does not matter: the recipe already runs in it.
+  local tmp rc=0
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/recipe-$name.XXXXXX")
+  RECIPE_TMP=$tmp RECIPE_YES=$ASSUME_YES bash -c "set -euo pipefail; PS4='\[\e[2m\]+ \[\e[0m\]'; $(recipe_helpers)"$'\n'". '$f'; cd \"\$RECIPE_TMP\"; set -x; $fn; if declare -F configure >/dev/null; then configure; fi" || rc=$?
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+cmd_install() {
+  DRY_RUN=0 ASSUME_YES=0 FORCE=0 VARIANT=''
+  local -a names=()
+  while (($#)); do
+    case $1 in
+      -n | --dry-run) DRY_RUN=1 ;;
+      -y | --yes) ASSUME_YES=1 ;;
+      -f | --force) FORCE=1 ;;
+      --variant) VARIANT=${2:?--variant needs a name}; shift ;;
+      --tag)
+        mapfile -t -O "${#names[@]}" names < <(rows | awk -F'\t' -v t="${2:?--tag needs a tag}" 'index("," $4 ",", "," t ",") { print $1 }')
+        shift
+        ;;
+      -*) die "unknown option $1" ;;
+      *) names+=("$1") ;;
+    esac
+    shift
+  done
+  ((${#names[@]})) || die "usage: recipe install NAME... [-n] [-y] [-f] [--variant V] [--tag TAG]"
+  local n rc=0
+  for n in "${names[@]}"; do install_one "$n" || rc=1; done
+  return "$rc"
+}
+
+cmd_pick() {
+  command -v fzf >/dev/null || die "pick needs fzf"
+  local picked
+  picked=$(rows | sort -t$'\t' -k1,1 | awk -F'\t' '{ printf "%-22s %-8s %s\n", $1, $2, ($5 == "-" ? "" : $5) }' |
+    fzf --multi --ansi --prompt='recipe> ' --preview "NO_COLOR= '$0' show {1}" --preview-window=right,60%,wrap |
+    awk '{ print $1 }') || return 0
+  [[ -n $picked ]] || return 0
+  # shellcheck disable=SC2086
+  cmd_install $picked
+}
+
+cmd_edit() {
+  [[ $# -eq 1 ]] || die "usage: recipe edit NAME"
+  local f
+  f=$(recipe_file "$1")
+  if [[ ! -e $f ]]; then
+    cat >"$f" <<EOF
+#!/usr/bin/env bash
+# $1: <one-line description>
+# https://
+
+install() {
+  :
+}
+EOF
+    printf 'created %s; add a catalog row: %s\trecipe\t-\t<tags>\t<description>\n' "${f/#$HOME/\~}" "$1"
+  fi
+  "${EDITOR:-vi}" "$f"
+}
+
+main() {
+  local sub=${1:-list}
+  (($#)) && shift
+  case $sub in
+    list | ls) cmd_list "$@" ;;
+    search | s) cmd_search "$@" ;;
+    show) cmd_show "$@" ;;
+    install | i) cmd_install "$@" ;;
+    pick | p) cmd_pick ;;
+    edit | e) cmd_edit "$@" ;;
+    tags) cmd_tags ;;
+    check | c) exec python3 "$PROVISION_ROOT/tools/recipe/check.py" "$@" ;;
+    -h | --help | help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *)
+      # bare tag: `recipe audio`
+      if rows | awk -F'\t' -v t="$sub" 'index("," $4 ",", "," t ",") { f = 1 } END { exit !f }'; then cmd_list "$sub" "$@"
+      else die "unknown command $sub (see recipe --help)"; fi
+      ;;
+  esac
+}
+
+[[ ${BASH_SOURCE[0]} == "$0" ]] && main "$@"

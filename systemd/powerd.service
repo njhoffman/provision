@@ -1,0 +1,15 @@
+# Screen blanking, monitor off, idle suspend and lid handling per power source
+# (AC / battery); see scripts/powerd and ~/.config/powerd/config.toml.
+# Linked into ~/.config/systemd/user/ by deploy step `power`.
+[Unit]
+Description=Power-source screen and suspend policy (powerd)
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.shell/scripts/powerd daemon
+ExecReload=/bin/kill -USR1 $MAINPID
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=xsession.target

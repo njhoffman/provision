@@ -1,0 +1,15 @@
+# /etc/systemd/system/rtw88-watchdog.service, installed by ~/.shell/deploy
+# (steps/77-wifi.sh) on hosts with a Realtek rtw88 USB Wi-Fi adapter: replugs
+# the adapter when its firmware hangs ("failed to get tx report from
+# firmware"), which otherwise takes unplugging it by hand.
+[Unit]
+Description=Replug a hung Realtek rtw88 USB Wi-Fi adapter
+After=systemd-journald.service
+
+[Service]
+ExecStart=/usr/local/sbin/rtw88-watchdog
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

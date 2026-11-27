@@ -1,0 +1,16 @@
+# KDE Connect without its app: paired devices connect from login on. i3 does not
+# run XDG autostart, so nothing else starts the daemon before the app does.
+# Linked into ~/.config/systemd/user/ by deploy step `kdeconnect`.
+[Unit]
+Description=KDE Connect daemon
+PartOf=graphical-session.target
+
+[Service]
+# A daemon the app started through D-Bus would hold the bus name.
+ExecStartPre=-/usr/bin/pkill -x kdeconnectd
+ExecStart=%h/.shell/scripts/kdeconnect-daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=xsession.target

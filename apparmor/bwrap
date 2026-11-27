@@ -1,0 +1,16 @@
+# /etc/apparmor.d/bwrap, installed by ~/.shell/deploy (steps/77-thumbnails.sh):
+# lets bubblewrap create user namespaces under Ubuntu 24.04's
+# kernel.apparmor_restrict_unprivileged_userns=1, the way Ubuntu's own
+# profiles do for loupe, chrome and others. Without it, GNOME's thumbnail
+# sandbox (bwrap) fails at "setting up uid map" and Nautilus makes no
+# thumbnails at all. Trade-off: any local program can get a user namespace
+# through bwrap.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides. See local/README for details.
+  include if exists <local/bwrap>
+}

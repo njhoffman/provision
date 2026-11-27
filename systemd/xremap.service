@@ -1,0 +1,15 @@
+# The keyboard layer below X: CapsLock and the right Ctrl as Ctrl with Escape
+# on tap, and per-application remaps (browsers, Spotify, Android Studio); see
+# share/xremap/config.yml. Device access comes from udev/70-xremap.rules
+# (uaccess). Linked into ~/.config/systemd/user/ by deploy step `xremap`.
+[Unit]
+Description=Keyboard remapping (xremap)
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/xremap --watch=device,config --no-window-logging %h/.shell/share/xremap/config.yml
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=xsession.target

@@ -1,0 +1,4 @@
+# Desktop settings the gsettings step applies on graphical hosts.
+# schema	key	value (GVariant text, as `gsettings get` prints it)	why
+# A row whose schema is not installed is skipped.
+org.freedesktop.ibus.panel.emoji	hotkey	@as []	IBus's emoji picker took Super+period and Super+semicolon, i3's $mod+. and $mod+;

@@ -1,0 +1,7 @@
+# Installed by ~/.shell/deploy (steps/77-xremap.sh) as
+# /etc/udev/rules.d/70-xremap.rules. xremap runs as the logged-in user: uaccess
+# gives the user at the seat read access to keyboards and write access to
+# uinput (for xremap's virtual keyboard). Numbered before 73-seat-late.rules,
+# which turns the uaccess tag into ACLs.
+KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"

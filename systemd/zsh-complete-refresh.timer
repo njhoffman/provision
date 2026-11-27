@@ -1,0 +1,12 @@
+# Weekly completion refresh. Persistent: a run missed while the machine was off
+# happens at the next start of the user manager.
+[Unit]
+Description=Refresh zsh completions weekly
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

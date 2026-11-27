@@ -1,0 +1,29 @@
+# Commands the config probes for that deploy deliberately does NOT install.
+# One per line, then a reason. A `has foo` guard added to the config makes
+# tests/deploy_test.bats fail until foo is listed here or in packages.tsv.
+
+# --- system / always present ---
+java		project toolchain; install per host
+ruby		project toolchain; install per host
+gem		ships with ruby
+gdircolors	macOS coreutils name; dircolors covers Linux
+pip		inside a venv only (uv owns Python tools; PIP_REQUIRE_VIRTUALENV)
+thefuck		optional; zsh/plugin-configs/thefuck.zsh defines fuck only where it is installed
+
+# --- host-specific / optional tools: install by hand where wanted ---
+ripgrep		alternate name probed alongside rg; the rg row installs it
+ansible		ops tool
+broot		optional file browser
+docker		container runtime; host-specific setup
+esw		optional dev tool
+fetcher		installed on demand by functions/git.fetch
+krew		k8s tooling
+mpv-sockets	mpv helper scripts
+task		taskwarrior
+thefuck		unmaintained on current python
+tp		optional transparent-pipe tool
+ultra		optional process tool
+xauth		its presence signals X11 forwarding is possible; never installed
+carapace	optional per-command completion runtime; installed separately
+argc	optional argc-completions engine; installed separately
+clipd		this repo's scripts/clipd; zsh/key-bindings/clipboard.zsh works without it

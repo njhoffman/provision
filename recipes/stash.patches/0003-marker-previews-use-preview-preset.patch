@@ -1,0 +1,70 @@
+Generate marker video previews with the Preview generation preset.
+
+markerPreviewVideo (pkg/scene/generate/marker_preview.go) hard-codes
+`-preset veryslow`, so marker previews ignore the Preview generation setting
+that scene, clip and image previews follow. On this machine three 10 s marker
+clips took about 2 of a scene's 11 minutes of generating. This passes the
+configured preset in (an empty one keeps veryslow).
+Not reported upstream yet. Delete this file once develop uses the setting.
+
+diff --git i/internal/manager/task_generate_markers.go w/internal/manager/task_generate_markers.go
+index c7341c81..eec79949 100644
+--- i/internal/manager/task_generate_markers.go
++++ w/internal/manager/task_generate_markers.go
+@@ -131,7 +131,7 @@ func (t *GenerateMarkersTask) generateMarker(videoFile *models.VideoFile, scene
+ 	g := t.generator
+ 
+ 	if t.VideoPreview {
+-		if err := g.MarkerPreviewVideo(context.TODO(), videoFile.Path, sceneHash, seconds, sceneMarker.EndSeconds, instance.Config.GetPreviewAudio(), instance.Config.GetMaxMarkerPreviewDuration(), instance.Config.GetDefaultMarkerPreviewDuration()); err != nil {
++		if err := g.MarkerPreviewVideo(context.TODO(), videoFile.Path, sceneHash, seconds, sceneMarker.EndSeconds, instance.Config.GetPreviewAudio(), instance.Config.GetMaxMarkerPreviewDuration(), instance.Config.GetDefaultMarkerPreviewDuration(), instance.Config.GetPreviewPreset().String()); err != nil {
+ 			logger.Errorf("[generator] failed to generate marker video for scene (%d) marker (%d) at %s: %v", scene.ID, sceneMarker.ID, formatSeconds(float64(sceneMarker.Seconds)), err)
+ 			logErrorOutput(err)
+ 		}
+diff --git i/pkg/scene/generate/marker_preview.go w/pkg/scene/generate/marker_preview.go
+index 070f80ad..5cfd9c68 100644
+--- i/pkg/scene/generate/marker_preview.go
++++ w/pkg/scene/generate/marker_preview.go
+@@ -46,7 +46,8 @@ func markerPreviewDuration(seconds float64, endSeconds *float64, maxDuration int
+ 	return duration, duration > 0
+ }
+ 
+-func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash string, seconds float64, endSeconds *float64, includeAudio bool, maxDuration int, defaultDuration int) error {
++// preset is the x264 preset (the Preview generation setting); empty keeps veryslow.
++func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash string, seconds float64, endSeconds *float64, includeAudio bool, maxDuration int, defaultDuration int, preset string) error {
+ 	lockCtx := g.LockManager.ReadLock(ctx, input)
+ 	defer lockCtx.Cancel()
+ 
+@@ -67,6 +68,7 @@ func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash st
+ 		Seconds:  seconds,
+ 		Duration: duration,
+ 		Audio:    includeAudio,
++		Preset:   preset,
+ 	})); err != nil {
+ 		return err
+ 	}
+@@ -80,6 +82,7 @@ type sceneMarkerOptions struct {
+ 	Seconds  float64
+ 	Duration float64
+ 	Audio    bool
++	Preset   string
+ }
+ 
+ func (g Generator) markerPreviewVideo(input string, options sceneMarkerOptions) generateFn {
+@@ -90,11 +93,16 @@ func (g Generator) markerPreviewVideo(input string, options sceneMarkerOptions)
+ 		var videoArgs ffmpeg.Args
+ 		videoArgs = videoArgs.VideoFilter(videoFilter)
+ 
++		preset := options.Preset
++		if preset == "" {
++			preset = "veryslow"
++		}
++
+ 		videoArgs = append(videoArgs,
+ 			"-pix_fmt", "yuv420p",
+ 			"-profile:v", "high",
+ 			"-level", "4.2",
+-			"-preset", "veryslow",
++			"-preset", preset,
+ 			"-crf", "24",
+ 			"-movflags", "+faststart",
+ 			"-threads", "4",

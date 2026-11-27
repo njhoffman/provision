@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# List every external command the config probes for, one per line, sorted.
+#
+# Probes recognized (comment lines skipped):
+#   has foo            lib/has.sh guard
+#   has'foo'           zinit ice guard
+#   ${+commands[foo]}  zsh command-table lookup
+#   command -v foo     POSIX lookup
+#
+# Used by tests/deploy_test.bats to detect manifest drift: every probed
+# command must appear in manifest/packages.tsv or manifest/ignore.txt.
+# scripts/ is skipped: standalone executables run on demand, not config that
+# shell startup loads. The completion core is an explicit exception: setup.zsh
+# sources it during startup.
+
+set -euo pipefail
+
+root="${1:-${SHELL_ROOT:-$HOME/.shell}}"
+
+find "$root" -type f \( -name '*.sh' -o -name '*.zsh' -o -path "$root/functions/*" \) \
+  -not -name '*.zwc' -not -path "$root/deploy/*" -not -path "$root/tests/*" \( -not -path "$root/scripts/*" -o -path "$root/scripts/tools/zsh-complete/core.zsh" \) -not -path "$root/.claude/*" -print0 |
+  xargs -0 grep -hvE '^[[:space:]]*#' |
+  grep -oE "(^|[[:space:];&|(!])has [A-Za-z0-9_.+-]+[[:space:]]*($|;|&&|\|\||\)|[0-9]?>)|has'[A-Za-z0-9_.+-]+'|commands\[[A-Za-z0-9_.+-]+\]|command -v [A-Za-z0-9_.+-]+" |
+  sed -E "s/^[^h]*has ?'?//; s/^commands\[//; s/^command -v //; s/[]'[:space:];&|)>]+$//; s/[0-9]$//; s/[]']//g" |
+  grep -E '^[a-z0-9][A-Za-z0-9_.+-]*$' |
+  sort -u

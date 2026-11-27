@@ -1,0 +1,253 @@
+# Install catalog for `recipe` (scripts/recipe). One row per program:
+#
+#   name     command the program provides (also the installed check)
+#   method   apt ppa cargo go uv npm gem snap flatpak cmd link recipe
+#   source   package / crate / module / app id / one-liner / url; - for recipe
+#   tags     comma-separated
+#   desc     one line
+#
+# Tab separated; extra tabs between columns are fine. Programs that deploy
+# installs (manifest/packages.tsv) are not repeated here. Rows with
+# method `recipe` have a recipes/<name>.sh.
+# Carried over from ~/git/provision (programs/, steps/05, steps/go-install.sh).
+
+# --- system / monitoring ---------------------------------------------------
+btop	recipe	-	system,monitor	Resource monitor; source build with page_up/page_down on C-b/C-f
+bottom	cargo	bottom	system,monitor	btm: graphical process/system monitor
+bpytop	uv	bpytop	system,monitor	Python predecessor of btop
+glances	apt	glances	system,monitor	Cross-platform monitoring with web mode
+gtop	npm	gtop	system,monitor	Terminal dashboard (node)
+zenith	cargo	zenith	system,monitor	top with zoomable charts
+procs	cargo	procs	system	Modern ps with tree view and colors
+iostat	apt	sysstat	system,monitor	iostat, mpstat, sar
+iotop	apt	iotop	system,monitor	Disk I/O per process (iotop.load: the active ones, with totals)
+netdata	recipe	-	system,monitor	Real-time metrics dashboard on localhost:19999 (Netdata kickstart, telemetry off)
+duf	apt	duf	system,disk	df alternative
+dust	cargo	du-dust	system,disk	du alternative with bar chart
+broot	cargo	broot	system,files	Tree view navigator with fuzzy search
+powerstat	apt	powerstat	system,power	Power consumption sampling
+powertop	apt	powertop	system,power	Power usage and tunables
+battop	cargo	battop	system,power	Battery stats TUI
+cpu-x	apt	cpu-x	system,hardware	CPU-Z style hardware info (BIOS, cache, board)
+nvtop	apt	nvtop	system,gpu	GPU process monitor (NVIDIA/AMD/Intel)
+gpustat	apt	gpustat	system,gpu	Compact nvidia-smi summary
+mainline	ppa	ppa:cappelikan/ppa mainline	system,kernel	Install mainline kernels from kernel.ubuntu.com
+timeshift	apt	timeshift	system,backup	System snapshots (rsync/btrfs)
+pt	recipe	-	system,hardware	PassMark PerformanceTest CLI; results per host in ~/.shell/notes/hardware.md
+phoronix-test-suite	recipe	-	system,hardware	Phoronix Test Suite (pinned release) for hardware-bench; world-wide percentiles from OpenBenchmarking.org
+hardware-bench	recipe	-	system,hardware	Benchmarks through the Phoronix Test Suite, ranked among OpenBenchmarking.org results (github.com/njhoffman/hardware-bench)
+ctop	link	https://github.com/bcicen/ctop/releases	system,containers	top for containers (release binary)
+
+# --- networking -------------------------------------------------------------
+bandwhich	cargo	bandwhich	net,monitor	Bandwidth per process/connection (needs root or setcap)
+gping	apt	gping	net	ping with a graph
+speedometer	apt	speedometer	net,monitor	Live rx/tx graph: speedometer -i 0.5 -l -rx IFACE -tx IFACE
+speedtest	recipe	-	net	Ookla speedtest CLI (packagecloud repo)
+dog	cargo	--git https://github.com/ogham/dog	net,dns	DNS client, dig with colors
+xh	cargo	xh	net,http	Fast httpie-compatible HTTP client
+curlie	go	github.com/rs/curlie	net,http	curl with httpie output
+http	uv	httpie	net,http	httpie
+hurl	recipe	-	net,http,testing	Run and test HTTP requests from plain-text files
+ngrok	recipe	-	net,tunnel	Expose local ports through ngrok (apt repo)
+i2p	ppa	ppa:i2p-maintainers/i2p i2p	net,privacy	I2P router
+torbrowser-launcher	apt	torbrowser-launcher	net,privacy,browser	Downloads and verifies Tor Browser
+
+# --- files / text / data ----------------------------------------------------
+nnn	recipe	-	files	nnn file manager plus plugins
+ranger	recipe	-	files	ranger with devicons2 and a fasd hook
+yazi	recipe	-	files	Async file manager; plugin shortlist in the recipe
+ctpv	recipe	-	files,preview	File previewer for lf/ranger with per-type backends
+ugrep	apt	ugrep	text,search	grep-compatible with TUI and fuzzy search
+ag	apt	silversearcher-ag	text,search	The Silver Searcher
+htmlq	cargo	htmlq	text,data	jq for HTML (CSS selectors)
+pup	go	github.com/ericchiang/pup	text,data	HTML processor with CSS selectors
+fx	go	github.com/antonmedv/fx	data,json	Interactive JSON viewer
+jqp	go	github.com/noahgorstein/jqp	data,json	TUI playground for jq
+ijq	go	git.sr.ht/~gpanders/ijq	data,json	Interactive jq
+yj	go	github.com/sclevine/yj	data	Convert between YAML, TOML, JSON, HCL
+qq	go	github.com/JFryy/qq	data	jq across formats (yaml, toml, csv, xml, hcl, parquet ...)
+vd	uv	visidata	data	VisiData spreadsheet TUI; extra loaders: uv tool install visidata --with openpyxl --with lxml --with pandas
+fakedata	go	github.com/lucapette/fakedata	data,testing	Generate fake data from templates
+grex	cargo	grex	text	Generate regex from examples
+recode	apt	recode	text	Charset conversion
+up	go	github.com/akavel/up	text,shell	Ultimate Plumber: live preview of pipelines
+tp	go	github.com/minefuto/tp	text,shell	Transparent pipe: rerun pipeline on each keystroke
+pipeline	link	https://github.com/codekitchen/pipeline	text,shell	Interactive pipeline builder (reference)
+mdcat	cargo	mdcat	text,markdown	cat for Markdown with images
+mdless	gem	mdless	text,markdown	Markdown pager
+glow	go	github.com/charmbracelet/glow	text,markdown	Markdown renderer/pager
+slides	go	github.com/maaslalani/slides	text,markdown	Terminal presentations from Markdown
+lookatme	uv	lookatme	text,markdown	Markdown presentations
+mdl	gem	mdl	text,markdown,lint	Markdown linter (ruby)
+markdownlint	npm	markdownlint-cli	text,markdown,lint	Markdown linter (node)
+cb	cmd	curl -sSL https://github.com/Slackadays/Clipboard/raw/main/install.sh | sh	text,clipboard	Clipboard manager CLI with numbered and persistent clipboards
+uninames	cmd	sudo apt-get install -y cpanminus && cpanm Unicode::Tussle	text,unicode	uninames/uniprops: look up characters by Unicode name
+tldr	cargo	tealdeer	docs	tldr pages client
+navi	recipe	-	docs,cheatsheets	Interactive cheatsheets plus community repos
+cheat	recipe	-	docs,cheatsheets	cheat plus community cheatsheets and cht.sh notes
+howdoi	uv	howdoi	docs	Answers from Stack Overflow
+devdocs	link	https://github.com/freeCodeCamp/devdocs	docs	Offline API docs (docker run -p 9292:9292 thibaut/devdocs)
+wikit	npm	wikit	docs	Wikipedia summaries in the terminal
+ddgr	apt	ddgr	docs,search	DuckDuckGo from the terminal (googler is dead)
+trans	apt	translate-shell	text,translate	Google/Bing translate CLI
+
+# --- development ------------------------------------------------------------
+nvim	recipe	-	dev,editor	Neovim from source (nightly or NVIM_REF) into ~/.local; shows the commits behind first
+neovide	cargo	--git https://github.com/neovide/neovide	dev,editor	GUI for Neovim
+bob	cargo	bob-nvim	dev,editor	Neovim version manager
+gdb	recipe	-	dev,debug	gdb with GEF and gef-extras
+wails3	recipe	-	dev,go,gui	Wails v3 CLI (Go desktop apps); installs the GTK4 + WebKitGTK 6.0 dev packages it builds against
+zshdb	link	https://github.com/Trepan-Debuggers/zshdb	dev,debug	zsh debugger (not in apt; build from source)
+ctags	apt	universal-ctags	dev	universal-ctags
+scc	go	github.com/boyter/scc/v3	dev	Code counter with complexity
+sloccount	apt	sloccount	dev	Classic SLOC counter
+shellharden	cargo	shellharden	dev,lint	Quote-fixing linter for bash
+selene	cargo	selene	dev,lint,lua	Lua linter
+stylua	cargo	stylua	dev,lua	Lua formatter
+dotenv-linter	cargo	dotenv-linter	dev,lint	Lint .env files
+checkmake	go	github.com/mrtazz/checkmake/cmd/checkmake	dev,lint	Makefile linter
+difft	cargo	difftastic	dev,git	Structural diff
+interactive-rebase-tool	cargo	git-interactive-rebase-tool	dev,git	TUI for git rebase -i
+git-flow	apt	git-flow	dev,git	git-flow branching extensions
+gh	recipe	-	dev,git	GitHub CLI (apt repo) plus extensions
+gitlogue	cargo	gitlogue	dev,git	Replays commits as typing animation
+task	go	github.com/go-task/task/v3/cmd/task	dev,build	Taskfile runner
+ergo	go	github.com/cristianoliveira/ergo	dev,web	Reverse proxy for local dev with .dev domains
+migrate	go	-tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate	dev,db	golang-migrate with postgres driver
+jira	go	github.com/ankitpokhrel/jira-cli/cmd/jira	dev,work	Jira CLI
+docker	recipe	-	dev,containers	Docker CE from the official apt repo
+podman	apt	podman	dev,containers	Daemonless containers
+k9s	go	github.com/derailed/k9s	dev,k8s	Kubernetes TUI
+kubecolor	go	github.com/hidetatz/kubecolor/cmd/kubecolor	dev,k8s	Colorized kubectl (alias kubectl=kubecolor)
+az	recipe	-	dev,cloud	Azure CLI (Microsoft apt repo)
+saws	uv	saws	dev,cloud	AWS CLI with autocompletion
+assume	uv	assume	dev,cloud	Assume AWS roles in a subshell
+pgcli	uv	pgcli	dev,db	Postgres CLI with completion
+mycli	uv	mycli	dev,db	MySQL CLI with completion
+lazysql	go	github.com/jorgerojas26/lazysql	dev,db	SQL TUI
+wal2json	recipe	-	dev,db	Postgres logical decoding plugin and replication config
+postman	recipe	-	dev,http	Postman desktop plus CLI
+code	recipe	-	dev,editor	VS Code (Microsoft apt repo)
+puppeteer	recipe	-	dev,browser,testing	Chrome deps and sandbox setup for puppeteer
+metasploit	recipe	-	dev,security	metasploit-framework omnibus installer
+termshark	go	github.com/gcla/termshark/v2/cmd/termshark	dev,net,security	Wireshark-like TUI over tshark
+gpg-tui	recipe	-	security	TUI for gpg keys
+pass	apt	pass	security	Password store
+jupyter	recipe	-	dev,python,data	JupyterLab with vim keys, notebook, voila
+huggingface-cli	recipe	-	dev,ai	Hugging Face hub CLI and llama.cpp notes
+ollama	cmd	curl -fsSL https://ollama.com/install.sh | sh	dev,ai	Run local LLMs
+pygpt	snap	pygpt	dev,ai	Desktop AI assistant (OpenAI, ollama ...)
+llm-term	uv	llm-term	dev,ai	Chat with LLMs from the terminal
+pwsh	snap	powershell --classic	dev,shell	PowerShell
+nu	cargo	nu	shell	Nushell (cheat sheet: https://www.nushell.sh/book/cheat_sheet.html)
+ansible	uv	ansible --with-executables-from ansible-core	dev,ops	Ansible
+sdk	recipe	-	dev,jvm	SDKMAN plus kotlin and gradle
+java	apt	default-jdk	dev,jvm,lang	OpenJDK (default LTS)
+cabal	apt	cabal-install	dev,haskell,lang	Haskell cabal
+adb	recipe	-	dev,android	Android platform tools; usage notes in ~/.shell/notes/android.md
+android-studio	recipe	-	dev,android	Android Studio and SDK command-line tools
+
+# go tools used from neovim (recipe install --tag go-dev)
+gopls	go	golang.org/x/tools/gopls	go-dev	Go language server
+govulncheck	go	golang.org/x/vuln/cmd/govulncheck	go-dev	Vulnerability scanner
+dlv	go	github.com/go-delve/delve/cmd/dlv	go-dev,debug	Delve debugger
+goimports	go	golang.org/x/tools/cmd/goimports	go-dev	Format plus import management
+callgraph	go	golang.org/x/tools/cmd/callgraph	go-dev	Call graph from SSA
+gotestsum	go	gotest.tools/gotestsum	go-dev,testing	go test runner with summaries
+richgo	go	github.com/kyoh86/richgo	go-dev,testing	Colorized go test output
+mockgen	go	github.com/golang/mock/mockgen	go-dev,testing	gomock generator
+ginkgo	go	github.com/onsi/ginkgo/v2/ginkgo	go-dev,testing	BDD test framework CLI
+impl	go	github.com/josharian/impl	go-dev	Generate interface method stubs
+fillstruct	go	github.com/davidrjenni/reftools/cmd/fillstruct	go-dev	Fill struct literal with defaults
+fillswitch	go	github.com/jimmyfrasche/closed/cmds/fillswitch	go-dev	Fill type switch cases
+gomvp	go	github.com/abenz1267/gomvp	go-dev	Move/rename Go packages
+go-iferr	go	github.com/motemen/go-iferr	go-dev	Generate if err != nil blocks
+json-to-struct	go	github.com/tmc/json-to-struct	go-dev	JSON to Go struct
+slit	go	github.com/tigrawap/slit/cmd/slit	go-dev,text	Modern less with filters
+
+# js tooling (recipe install --tag js-dev)
+tsc	npm	typescript	js-dev	TypeScript compiler
+nodemon	npm	nodemon	js-dev	Restart on change
+npm-check	npm	npm-check	js-dev	Outdated/unused dependency check
+stylelint	npm	stylelint	js-dev,lint	CSS linter
+lazynpm	go	github.com/jesseduffield/lazynpm	js-dev	TUI for npm
+devmoji	npm	devmoji	js-dev,git	Emoji conventional commits
+ctrace	npm	ctrace	dev,debug	strace with colors and syscall docs
+
+# --- terminal / shell ---------------------------------------------------------
+alacritty	recipe	-	terminal	Alacritty from the njhoffman fork, rebased on upstream; reports commits behind; update with -f
+kitty	recipe	-	terminal	kitty installer plus desktop entries
+wezterm	recipe	-	terminal	WezTerm (apt repo) plus terminfo
+tmux	recipe	-	terminal	tmux from source (master or TMUX_REF) into ~/.local; shows the commits behind first; plus tpm
+tmuxp	uv	tmuxp	terminal	tmux session manager
+page	cargo	--git https://github.com/I60R/page	terminal,editor	Use nvim as pager
+frun.bash	recipe	-	shell,parallel	forkrun: bash loop parallelization (xargs -P / parallel alternative); `source frun.bash`, then `frun`
+colorls	gem	colorls	shell,files	ls with icons (ruby)
+nerdfix	cargo	--git https://github.com/loichyan/nerdfix	fonts	Find/fix obsolete Nerd Font icons: nerdfix fix --write --select-first -r DIR
+viu	cargo	viu	terminal,images	Images in the terminal
+ueberzugpp	link	https://github.com/jstkdng/ueberzugpp	terminal,images	Image overlays for terminal file managers (not in apt: OBS packages or cmake)
+devicon-lookup	cargo	devicon-lookup	terminal,files	Prefix file names with devicons
+so	cargo	so	docs	Stack Overflow TUI
+cargo-install-update	cargo	cargo-update	dev,rust	cargo install-update -a
+
+# --- desktop / window manager -------------------------------------------------
+i3	recipe	-	desktop,wm	i3 built from source into /usr/local from the next branch (gaps are upstream since 4.22; I3_REF=@release for the newest release); shows the commits behind first
+polybar	apt	polybar	desktop,wm	Status bar
+rofi	apt	rofi	desktop,wm	Launcher
+picom	recipe	-	desktop,wm	X11 compositor, built from source into /usr/local at the newest release tag (PICOM_REF=next for the development branch); shows the commits behind first
+feh	apt	feh	desktop,images	Image viewer and wallpaper setter
+flashfocus	uv	flashfocus	desktop,wm	Flash window on focus (systemctl --user enable --now flashfocus)
+redshift	recipe	-	desktop,display	Color temperature with autostart entry
+deadd-notification-center	recipe	-	desktop,notify	Notification center plus notify-send.py (default daemon for notify-daemon)
+dunst	recipe	-	desktop,notify	dunst notification daemon, newest release built into /usr/local
+wired	recipe	-	desktop,notify	Wired notification daemon, newest release binary plus user unit
+runst	recipe	-	desktop,notify	runst notification daemon (Rust), newest crates.io release
+polychromatic-controller	recipe	-	desktop,hardware	Razer device control (openrazer)
+yad	apt	yad	desktop,dialogs	Dialogs from shell scripts
+conky	apt	conky-all	desktop,monitor	Desktop system monitor
+calcurse	apt	calcurse	desktop,calendar	Calendar and todo TUI
+gthumb	apt	gthumb	desktop,images	Image viewer/organizer
+zathura	apt	zathura	desktop,docs	Keyboard-driven PDF viewer
+nautilus-ctrltab	recipe	-	desktop,files	Ctrl+Tab tab switching in Nautilus
+pano	link	https://github.com/oae/gnome-shell-pano	desktop,clipboard	GNOME clipboard manager (needs gir1.2-gda-5.0 gir1.2-gsound-1.0)
+glimmer	cargo	glimmer	desktop,wm	Focus animation via GTK CSS
+brave-browser	recipe	-	desktop,browser	Brave (apt repo)
+google-chrome	recipe	-	desktop,browser	Chrome (apt repo), dev extensions, snippet backup
+firefox	recipe	-	desktop,browser	Firefox release tarball into /opt
+slack	snap	slack	desktop,chat	Slack
+steam	recipe	-	desktop,games	Steam with i386 architecture
+nsnake	apt	nsnake ninvaders	games	Terminal snake and invaders (more: https://blends.debian.org/games/tasks/)
+electrum	link	https://electrum.org/#download	crypto	Bitcoin wallet AppImage
+monero	apt	monero	crypto	Monero CLI wallet and daemon
+
+# --- audio / music / video ------------------------------------------------------
+mpd	recipe	-	audio,music	mpd as a user service with the system units masked (deploy does this by default)
+mpd-notification	recipe	-	audio,music	Desktop notifications for mpd track changes
+mopidy	recipe	-	audio,music	Mopidy with mpd, spotify and beets extensions
+beet	recipe	-	audio,music	beets library manager with plugins
+spotify	recipe	-	audio,music	Spotify client (apt repo), ffmpeg 4.4 for local files; --variant update
+spicetify	recipe	-	audio,music	Spotify theming and marketplace
+spotifyd	recipe	-	audio,music	Spotify Connect daemon as a user service
+soloist	recipe	-	audio,music	Spotify Soloist, Spotify's own Spotify Connect receiver, into ~/.local/bin; downloads only a newer build (each expires after 90 days)
+ncspot	cargo	ncspot	audio,music	Spotify TUI; control via nc -U ~/.cache/ncspot/ncspot.sock
+spotdl	uv	spotdl	audio,music	Download Spotify playlists via YouTube (needs ffmpeg)
+ytmdl	uv	ytmdl	audio,music	Download songs with metadata
+lyrics	uv	lyrics-in-terminal	audio,music	Lyrics for the playing track
+osdlyrics	apt	osdlyrics	audio,music	On-screen lyrics
+pulsemixer	uv	pulsemixer	audio	PulseAudio mixer TUI
+sox	apt	sox libsox-fmt-mp3	audio	Sound processing with mp3 support
+glava	recipe	-	audio,visualizer	OpenGL audio visualizer, built from source into ~/.local (Ubuntu no longer packages it); shows the commits behind first
+projectMSDL	recipe	-	audio,visualizer	projectM SDL frontend (release, or --variant source) with all preset packs on disk; update with -f
+cavalier	flatpak	org.nickvision.cavalier	audio,visualizer	GTK audio visualizer (cava)
+g4music	flatpak	com.github.neithern.g4music	audio,music	GTK4 music player
+mpv	recipe	-	video	mpv plus mpv-sockets and mpv-history-daemon
+mkvmerge	apt	mkvtoolnix	video	Matroska tools (split: mkvmerge --split duration:00:10:00.000 in.mkv -o out.mkv)
+yt-dlp	uv	yt-dlp	video	Video downloader
+ytfzf	recipe	-	video	Search and play YouTube with fzf
+filebot	recipe	-	video	Media renamer (apt repo plus license file)
+plexmediaserver	recipe	-	video	Plex Media Server (apt repo)
+stash	recipe	-	video,server	Stash media organizer built from the newest develop commits with local patches (stash.patches/); reports commits behind; update with -f
+webtorrent	npm	webtorrent-cli	video,torrent	Stream torrents
+transmission-cli	apt	transmission-cli transmission-daemon	torrent	Transmission daemon and CLI
+pirate-get	uv	pirate-get	torrent	Search The Pirate Bay (config: ~/.config/pirate-get)
+xwinwrap	recipe	-	desktop,video	Image, gif or video as the desktop background (X11 root window); backdrop runs its wallpapers through it

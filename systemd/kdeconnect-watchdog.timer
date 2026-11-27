@@ -1,0 +1,11 @@
+# Every 5 minutes while the X session runs: kdeconnect-watchdog.service.
+[Unit]
+Description=KDE Connect hang check every 5 minutes
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=xsession.target

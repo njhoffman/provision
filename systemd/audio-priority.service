@@ -1,0 +1,14 @@
+# Moves each new playback stream's process into audio.slice (or renices it); see
+# scripts/audio-priority. Linked into ~/.config/systemd/user/ by deploy step `audio`.
+[Unit]
+Description=CPU priority for processes playing audio (audio-priority)
+PartOf=graphical-session.target
+After=pipewire-pulse.service
+
+[Service]
+ExecStart=%h/.shell/scripts/audio-priority daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=xsession.target

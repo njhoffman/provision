@@ -1,0 +1,20 @@
+# Recipes run by `deploy --with recipes`: NAME [gui], one per line (names from
+# recipes/catalog.tsv; `gui`: graphical hosts only). Each runs as
+# `recipe install -y -f NAME`: the source-built ones fetch, list the commits
+# behind and build only when the host is not at the recipe's ref, so a host
+# already current costs one fetch each.
+
+# Built from source; ~/.config/tmux and ~/.config/nvim follow their newest versions.
+tmux
+nvim
+
+# The njhoffman/alacritty fork, rebased onto upstream master when either moved.
+# Under deploy (-y) it never pushes the rebased branch: `recipe install -f
+# alacritty` by hand asks whether to update the fork.
+alacritty gui
+
+# The X11 compositor at its newest release tag and the window manager from its
+# next branch, into /usr/local (picom.service starts that path; /usr/local/bin
+# is ahead of the apt i3 on PATH).
+picom gui
+i3 gui

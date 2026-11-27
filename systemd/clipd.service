@@ -1,0 +1,15 @@
+# Routes and keeps copies nobody announced (GUI apps, `foo | xsel -ib`); see
+# scripts/clipd and ~/.config/clipd/config.toml.
+# Linked into ~/.config/systemd/user/ by deploy step `clipd`.
+[Unit]
+Description=Clipboard routing and history (clipd)
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.shell/scripts/clipd daemon
+ExecReload=/bin/kill -USR1 $MAINPID
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=xsession.target

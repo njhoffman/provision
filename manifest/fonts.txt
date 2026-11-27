@@ -1,0 +1,9 @@
+# Nerd Font families installed by steps/70-fonts.sh (full tier, GUI hosts).
+# asset: release basename on github.com/ryanoasis/nerd-fonts
+# family: fontconfig family it installs (checked with fc-list, so fonts
+#         installed any other way count as present)
+#
+# asset			family
+DejaVuSansMono		DejaVuSansM Nerd Font
+FiraCode		FiraCode Nerd Font
+FiraMono		FiraMono Nerd Font

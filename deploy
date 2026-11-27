@@ -1,0 +1,331 @@
+#!/usr/bin/env bash
+# Provision this host with the ~/.shell configuration, or push both to another one.
+#
+#   deploy                     run every step for the auto-detected tier
+#   deploy --host user@box     copy ~/.shell and this repo to box over ssh and deploy there
+#   deploy --with dotfiles     also run post-steps (see --list)
+#   deploy --with migrate --from olduser@oldbox
+#                              copy the paths in ~/.shell/provision/migrate.list from an old host
+#
+# The shell configuration is $SHELL_ROOT (default ~/.shell, cloned when missing);
+# this repo is $DEPLOY_ROOT. Host-private data (migrate.list, the NAS share) lives
+# in $SHELL_ROOT/provision/, never here.
+#
+# Steps live in steps/NN-name.sh and post-steps in post/name.sh.
+# Each file sets STEP_TITLE (and optionally STEP_TIERS, STEP_CRITICAL) and
+# defines step_run, which reports through the ui_* helpers in lib/ui.sh.
+
+set -uo pipefail
+
+DEPLOY_ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+SHELL_ROOT=$(readlink -m "${SHELL_ROOT:-$HOME/.shell}")
+SHELL_REPO=${SHELL_REPO:-git@github.com:njhoffman/shell.git}
+export DEPLOY_ROOT SHELL_ROOT
+
+usage() {
+  cat <<EOF
+Usage: deploy [options]
+
+Options:
+  --tier minimal|full   Package tier. Default: full when a GUI is detected,
+                        otherwise minimal.
+  --host [user@]host    Push ~/.shell and this repo to host over ssh and run
+                        deploy there.
+                        Remaining options are passed through.
+  --with a,b            Also run these post-steps (comma-separated).
+  --post                Run every post-step.
+  --from SOURCE         Source for the migrate post-step: [user@]host, or a
+                        directory holding a copy of the old \$HOME.
+  --only a,b            Run only these steps (by name, e.g. packages,rc).
+  --skip a,b            Skip these steps.
+  --upgrade             Reinstall GitHub-release tools even if present.
+  --dry-run             Report what would change; change nothing.
+  --force               With --host: replace a remote ~/.shell or provision that has
+                        uncommitted changes.
+  -y, --yes             Non-interactive (no confirmation prompt).
+  -v, --verbose         Stream command output instead of a spinner.
+  --list                List steps and post-steps, then exit.
+  -h, --help            Show this help.
+EOF
+}
+
+TIER='' HOST='' WITH='' ONLY='' SKIP='' ALL_POST=0 MIGRATE_FROM=''
+UPGRADE=0 DRY_RUN=0 FORCE=0 ASSUME_YES=0 VERBOSE=0 LIST=0
+PASSTHRU=()
+
+while (($#)); do
+  case $1 in
+    --tier) TIER=${2:-}; PASSTHRU+=("$1" "$2"); shift ;;
+    --tier=*) TIER=${1#*=}; PASSTHRU+=("$1") ;;
+    --host) HOST=${2:-}; shift ;;
+    --host=*) HOST=${1#*=} ;;
+    --with) WITH=${2:-}; PASSTHRU+=("$1" "$2"); shift ;;
+    --with=*) WITH=${1#*=}; PASSTHRU+=("$1") ;;
+    --only) ONLY=${2:-}; PASSTHRU+=("$1" "$2"); shift ;;
+    --only=*) ONLY=${1#*=}; PASSTHRU+=("$1") ;;
+    --skip) SKIP=${2:-}; PASSTHRU+=("$1" "$2"); shift ;;
+    --skip=*) SKIP=${1#*=}; PASSTHRU+=("$1") ;;
+    --post) ALL_POST=1; PASSTHRU+=("$1") ;;
+    --from) MIGRATE_FROM=${2:-}; PASSTHRU+=("$1" "$2"); shift ;;
+    --from=*) MIGRATE_FROM=${1#*=}; PASSTHRU+=("$1") ;;
+    --upgrade) UPGRADE=1; PASSTHRU+=("$1") ;;
+    --dry-run | -n) DRY_RUN=1; PASSTHRU+=("$1") ;;
+    --force) FORCE=1 ;;
+    -y | --yes) ASSUME_YES=1; PASSTHRU+=("$1") ;;
+    -v | --verbose) VERBOSE=1; PASSTHRU+=("$1") ;;
+    --list) LIST=1 ;;
+    -h | --help) usage; exit 0 ;;
+    *) printf 'deploy: unknown option %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [[ -n $TIER && $TIER != minimal && $TIER != full ]]; then
+  printf 'deploy: --tier must be minimal or full\n' >&2
+  exit 2
+fi
+
+STAMP=$(date +%Y%m%d-%H%M%S)
+LOG_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/shell/deploy"
+mkdir -p "$LOG_DIR"
+DEPLOY_LOG="$LOG_DIR/deploy-$STAMP.log"
+: >"$DEPLOY_LOG"
+ln -sfn "$DEPLOY_LOG" "$LOG_DIR/latest.log"
+BACKUP_DIR="$HOME/.shell-backup/$STAMP"
+export DEPLOY_LOG BACKUP_DIR TIER DRY_RUN UPGRADE VERBOSE MIGRATE_FROM WITH
+
+# shellcheck source=lib/ui.sh
+. "$DEPLOY_ROOT/lib/ui.sh"
+# shellcheck source=lib/core.sh
+. "$DEPLOY_ROOT/lib/core.sh"
+
+_csv_has() { [[ ",$1," == *",$2,"* ]]; }
+
+_step_name() {
+  local n=${1##*/}
+  n=${n%.sh}
+  printf '%s' "${n#[0-9][0-9]-}"
+}
+
+_step_title() {
+  # Read STEP_TITLE without running the file's other top-level code.
+  sed -n 's/^STEP_TITLE=["'\'']\{0,1\}\([^"'\'']*\).*/\1/p' "$1" | head -n 1
+}
+
+# _step_var FILE NAME: a step's top-level NAME=value, read the same way.
+_step_var() {
+  sed -n "s/^$2=[\"']\{0,1\}\([^\"']*\).*/\1/p" "$1" | head -n 1
+}
+
+# _step_needs_sudo FILE: the step declares STEP_SUDO=1 and runs in this tier.
+_step_needs_sudo() {
+  [[ $(_step_var "$1" STEP_SUDO) == 1 ]] || return 1
+  local tiers
+  tiers=$(_step_var "$1" STEP_TIERS)
+  [[ " ${tiers:-minimal full} " == *" $TIER "* ]]
+}
+
+_step_sudo_mark() {
+  [[ $(_step_var "$1" STEP_SUDO) == 1 ]] && printf '  (sudo)'
+}
+
+list_steps() {
+  local f
+  printf 'Steps (run in order):\n'
+  for f in "$DEPLOY_ROOT"/steps/[0-9][0-9]-*.sh; do
+    printf '  %-12s %s%s\n' "$(_step_name "$f")" "$(_step_title "$f")" "$(_step_sudo_mark "$f")"
+  done
+  printf '\nPost-steps (opt-in with --with name or --post):\n'
+  for f in "$DEPLOY_ROOT"/post/*.sh; do
+    [[ -e $f ]] || continue
+    printf '  %-12s %s%s\n' "$(_step_name "$f")" "$(_step_title "$f")" "$(_step_sudo_mark "$f")"
+  done
+  printf '\n(sudo) steps need root; deploy asks for sudo only when one of them is selected.\n'
+}
+
+if ((LIST)); then
+  list_steps
+  exit 0
+fi
+
+# --- push mode -------------------------------------------------------------
+# Stream both trees with tar (fresh hosts may lack rsync), stage each beside the
+# old copy, swap, then run deploy remotely with a tty so sudo can prompt.
+# ~/.shell goes to ~/.shell, this repo to ~/git/provision (or wherever that link
+# points), which the repos post-step later files under ghq.
+PUSH_TREES=("$SHELL_ROOT|~/.shell" "$DEPLOY_ROOT|~/git/provision")
+
+# _push_dest REMOTE: the remote directory for REMOTE (~/x), a symlink resolved
+_push_dest() {
+  printf 'd=%s; [ -L "$d" ] && d=$(readlink -f "$d"); printf %%s "$d"' "$1"
+}
+
+push_to_host() {
+  local host=$1 dirty tree src dest label
+  ui_banner "Deploying ~/.shell to $host" "tier: ${TIER:-auto}   log: $DEPLOY_LOG"
+  ui_section "Push"
+  # shellcheck disable=SC2034 # read by lib/ui.sh
+  UI_PHASE='push'
+
+  if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" true >>"$DEPLOY_LOG" 2>&1; then
+    ui_failed "ssh $host" "non-interactive ssh failed (keys/agent?)"
+    ui_log_tail 4
+    return 1
+  fi
+  ui_present "ssh $host" "reachable"
+
+  for tree in "${PUSH_TREES[@]}"; do
+    dest=${tree#*|}
+    # shellcheck disable=SC2029 # expanded remotely on purpose
+    dirty=$(ssh "$host" "cd $dest 2>/dev/null && command -v git >/dev/null && git status --porcelain 2>/dev/null" 2>>"$DEPLOY_LOG")
+    if [[ -n $dirty ]] && ((!FORCE)); then
+      ui_failed "remote $dest" "has uncommitted changes; commit them there or pass --force"
+      printf '%s\n' "$dirty" | head -n 10 | sed "s/^/      $C_DIM│ /; s/\$/$C_RESET/"
+      return 1
+    fi
+  done
+
+  for tree in "${PUSH_TREES[@]}"; do
+    src=${tree%%|*} label=${tree#*|}
+    if ((DRY_RUN)); then
+      ui_planned "copy $label" "would replace remote $label (previous kept beside it as .prev)"
+      continue
+    fi
+    _push_copy() {
+      tar -C "$src" --exclude='*.zwc' --exclude='tests/bats-helpers' -czf - . |
+        # shellcheck disable=SC2029 # expanded remotely on purpose
+        ssh "$host" "set -e; d=\$($(_push_dest "$label")); mkdir -p \"\$(dirname \"\$d\")\"
+          rm -rf \"\$d.new\"; mkdir \"\$d.new\"; tar -xzf - -C \"\$d.new\"
+          if [ -e \"\$d\" ]; then rm -rf \"\$d.prev\"; mv \"\$d\" \"\$d.prev\"; fi
+          mv \"\$d.new\" \"\$d\""
+    }
+    ui_run "copy $label" _push_copy || return 1
+  done
+
+  local remote_args
+  remote_args=$(printf ' %q' "${PASSTHRU[@]}")
+  printf '\n%sHanding off to %s%s\n' "$C_DIM" "$host" "$C_RESET"
+  # shellcheck disable=SC2029
+  ssh -t "$host" "bash ~/git/provision/deploy${remote_args}"
+}
+
+if [[ -n $HOST ]]; then
+  push_to_host "$HOST"
+  exit $?
+fi
+
+# --- local deploy ----------------------------------------------------------
+# The shell configuration this repo deploys: cloned when missing (a private
+# repo: needs this host's ssh key on GitHub, as cloning it by hand would)
+if [[ ! -d $SHELL_ROOT ]]; then
+  if ((DRY_RUN)); then
+    printf 'deploy: %s is missing (a real run clones %s there)\n' "$SHELL_ROOT" "$SHELL_REPO" >&2
+  elif ! git clone "$SHELL_REPO" "$SHELL_ROOT"; then
+    printf 'deploy: cannot clone %s into %s; clone it by hand, or set SHELL_ROOT\n' "$SHELL_REPO" "$SHELL_ROOT" >&2
+    exit 1
+  fi
+fi
+
+SUDO_KEEPALIVE_PID=''
+cleanup() {
+  [[ -n $SUDO_KEEPALIVE_PID ]] && kill "$SUDO_KEEPALIVE_PID" 2>/dev/null
+  ((UI_TTY)) && printf '\e[?25h'
+}
+trap cleanup EXIT
+trap 'printf "\n"; ui_warn "interrupted"; exit 130' INT TERM
+
+# Containers and some sudo/su paths leave USER unset; steps rely on it.
+USER=${USER:-$(id -un)}
+export USER
+
+deploy_strip_shims
+
+# Tools installed by earlier steps must be visible to later ones (and to
+# re-runs): ~/.local/bin, pnpm's bin dir, which owns node/npm, and the Go and Rust
+# toolchains with what they install (mirrors env/paths.sh).
+for _d in "$HOME/.local/opt/go/bin" "$HOME/go/bin" "$HOME/.cargo/bin" \
+  "$HOME/.local/share/pnpm/bin" "$HOME/.local/bin"; do
+  case ":$PATH:" in *":$_d:"*) ;; *) PATH="$_d:$PATH" ;; esac
+done
+unset _d
+export PATH PNPM_HOME="$HOME/.local/share/pnpm"
+
+if [[ -z $TIER ]]; then
+  if detect_gui; then TIER=full; else TIER=minimal; fi
+  TIER_SRC='auto-detected'
+else
+  TIER_SRC='--tier'
+fi
+GUI=0
+detect_gui && GUI=1
+export TIER GUI
+
+. /etc/os-release 2>/dev/null || true
+# shellcheck disable=SC2088 # display label
+ui_banner "~/.shell deploy" \
+  "$(hostname 2>/dev/null || uname -n) · ${PRETTY_NAME:-unknown OS} · $(uname -m) · tier $TIER ($TIER_SRC)$( ((DRY_RUN)) && printf ' · DRY RUN')"
+
+# Collect steps, then post-steps requested.
+STEP_FILES=()
+for f in "$DEPLOY_ROOT"/steps/[0-9][0-9]-*.sh; do
+  name=$(_step_name "$f")
+  [[ -n $ONLY ]] && ! _csv_has "$ONLY" "$name" && [[ $name != preflight ]] && continue
+  _csv_has "$SKIP" "$name" && [[ $name != preflight ]] && continue
+  STEP_FILES+=("$f")
+done
+for f in "$DEPLOY_ROOT"/post/*.sh; do
+  [[ -e $f ]] || continue
+  name=$(_step_name "$f")
+  if ((ALL_POST)) || _csv_has "$WITH" "$name"; then
+    STEP_FILES+=("$f")
+  fi
+done
+if [[ -n $WITH ]]; then
+  IFS=',' read -ra _want <<<"$WITH"
+  for w in "${_want[@]}"; do
+    [[ -e $DEPLOY_ROOT/post/$w.sh ]] || { printf 'deploy: unknown post-step %s (see --list)\n' "$w" >&2; exit 2; }
+  done
+fi
+
+# Preflight asks for sudo only when a selected step declares STEP_SUDO=1.
+SUDO_STEPS=()
+for f in "${STEP_FILES[@]}"; do
+  _step_needs_sudo "$f" && SUDO_STEPS+=("$(_step_name "$f")")
+done
+NEED_SUDO=0
+((${#SUDO_STEPS[@]})) && NEED_SUDO=1
+export NEED_SUDO
+
+if ((!ASSUME_YES && !DRY_RUN)) && [[ -t 0 ]]; then
+  printf '\n  Steps: %s\n' "$(for f in "${STEP_FILES[@]}"; do printf '%s ' "$(_step_name "$f")"; done)"
+  read -r -p "  Proceed? [Y/n] " reply
+  [[ -z $reply || $reply == [Yy]* ]] || exit 1
+fi
+
+RUN_START=$(_ui_now)
+total=${#STEP_FILES[@]}
+idx=0
+for f in "${STEP_FILES[@]}"; do
+  idx=$((idx + 1))
+  unset STEP_TITLE STEP_TIERS STEP_CRITICAL STEP_SUDO
+  unset -f step_run
+  # shellcheck disable=SC1090
+  . "$f"
+  ui_phase "$idx" "$total" "${STEP_TITLE:-$(_step_name "$f")}"
+  if [[ " ${STEP_TIERS:-minimal full} " != *" $TIER "* ]]; then
+    ui_skipped "$(_step_name "$f")" "not part of the $TIER tier"
+    continue
+  fi
+  if ! step_run; then
+    if ((${STEP_CRITICAL:-0})); then
+      ui_warn "aborting" "$(_step_name "$f") is required for later steps"
+      break
+    fi
+  fi
+done
+
+if ((${#SUM_FAILED[@]})); then
+  ui_note "Review failures in the log: $DEPLOY_LOG"
+fi
+ui_summary "$RUN_START"
+((${#SUM_FAILED[@]} == 0))

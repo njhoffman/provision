@@ -1,0 +1,18 @@
+[Unit]
+Description=Deadd Notification Center
+Documentation=https://github.com/phuhl/linux_notification_center
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+# The recipe's copy (recipes/deadd-notification-center.sh), the one
+# notify-daemon's D-Bus activation file points at. DISPLAY and the session bus
+# come from the user manager's environment.
+ExecStart=%h/.local/bin/deadd-notification-center
+Restart=always
+RestartSec=10
+
+[Install]
+# Started with the X session (the i3 config starts xsession.target), not with
+# the user manager: before X it fails with "Authorization required".
+WantedBy=xsession.target

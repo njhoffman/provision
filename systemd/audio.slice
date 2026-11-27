@@ -1,0 +1,8 @@
+# Processes playing audio, moved here by audio-priority (scripts/audio-priority), and the
+# audio daemons, by their Slice= drop-in (audio-slice.conf): ten times the default CPU
+# weight. Linked into ~/.config/systemd/user/ by deploy step `audio`.
+[Unit]
+Description=Audio playback (high CPU weight)
+
+[Slice]
+CPUWeight=1000

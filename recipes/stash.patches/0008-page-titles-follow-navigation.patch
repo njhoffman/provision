@@ -1,0 +1,444 @@
+diff --git a/ui/v2.5/src/App.tsx b/ui/v2.5/src/App.tsx
+index 2b919bfc2..984226931 100644
+--- a/ui/v2.5/src/App.tsx
++++ b/ui/v2.5/src/App.tsx
+@@ -7,7 +7,7 @@ import {
+   useRouteMatch,
+ } from "react-router-dom";
+ import { IntlProvider, CustomFormats, FormattedMessage } from "react-intl";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import cloneDeep from "lodash-es/cloneDeep";
+ import mergeWith from "lodash-es/mergeWith";
+ import { ToastProvider } from "src/hooks/Toast";
+diff --git a/ui/v2.5/src/components/Galleries/Galleries.tsx b/ui/v2.5/src/components/Galleries/Galleries.tsx
+index 6a48dd2e6..063b93801 100644
+--- a/ui/v2.5/src/components/Galleries/Galleries.tsx
++++ b/ui/v2.5/src/components/Galleries/Galleries.tsx
+@@ -1,6 +1,6 @@
+ import React from "react";
+ import { Redirect, Route, RouteComponentProps, Switch } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import { useTitleProps } from "src/hooks/title";
+ import Gallery from "./GalleryDetails/Gallery";
+ import GalleryCreate from "./GalleryDetails/GalleryCreate";
+diff --git a/ui/v2.5/src/components/Galleries/GalleryDetails/Gallery.tsx b/ui/v2.5/src/components/Galleries/GalleryDetails/Gallery.tsx
+index 1fce02b32..5b1afab83 100644
+--- a/ui/v2.5/src/components/Galleries/GalleryDetails/Gallery.tsx
++++ b/ui/v2.5/src/components/Galleries/GalleryDetails/Gallery.tsx
+@@ -2,7 +2,7 @@ import { Button, Tab, Nav, Dropdown } from "react-bootstrap";
+ import React, { useEffect, useMemo, useState } from "react";
+ import { useHistory, RouteComponentProps, Redirect } from "react-router-dom";
+ import { FormattedMessage, useIntl } from "react-intl";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import * as GQL from "src/core/generated-graphql";
+ import {
+   mutateMetadataScan,
+diff --git a/ui/v2.5/src/components/Groups/GroupDetails/Group.tsx b/ui/v2.5/src/components/Groups/GroupDetails/Group.tsx
+index 30f14beef..404dd9d60 100644
+--- a/ui/v2.5/src/components/Groups/GroupDetails/Group.tsx
++++ b/ui/v2.5/src/components/Groups/GroupDetails/Group.tsx
+@@ -1,6 +1,6 @@
+ import React, { useEffect, useMemo, useState } from "react";
+ import { FormattedMessage, useIntl } from "react-intl";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import cx from "classnames";
+ import Mousetrap from "mousetrap";
+ import * as GQL from "src/core/generated-graphql";
+diff --git a/ui/v2.5/src/components/Groups/Groups.tsx b/ui/v2.5/src/components/Groups/Groups.tsx
+index 1a89444b0..4c19b7538 100644
+--- a/ui/v2.5/src/components/Groups/Groups.tsx
++++ b/ui/v2.5/src/components/Groups/Groups.tsx
+@@ -1,6 +1,6 @@
+ import React from "react";
+ import { Route, Switch } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import { useTitleProps } from "src/hooks/title";
+ import Group from "./GroupDetails/Group";
+ import GroupCreate from "./GroupDetails/GroupCreate";
+diff --git a/ui/v2.5/src/components/Images/ImageDetails/Image.tsx b/ui/v2.5/src/components/Images/ImageDetails/Image.tsx
+index e84d465ec..0a4e86351 100644
+--- a/ui/v2.5/src/components/Images/ImageDetails/Image.tsx
++++ b/ui/v2.5/src/components/Images/ImageDetails/Image.tsx
+@@ -2,7 +2,7 @@ import { Tab, Nav, Dropdown } from "react-bootstrap";
+ import React, { useEffect, useMemo, useState } from "react";
+ import { FormattedMessage, useIntl } from "react-intl";
+ import { useHistory, RouteComponentProps } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import {
+   useFindImage,
+   useImageIncrementO,
+diff --git a/ui/v2.5/src/components/Images/Images.tsx b/ui/v2.5/src/components/Images/Images.tsx
+index 932bbc2c1..ade17f870 100644
+--- a/ui/v2.5/src/components/Images/Images.tsx
++++ b/ui/v2.5/src/components/Images/Images.tsx
+@@ -1,6 +1,6 @@
+ import React from "react";
+ import { Route, Switch } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import { useTitleProps } from "src/hooks/title";
+ import Image from "./ImageDetails/Image";
+ import { FilteredImageList } from "./ImageList";
+diff --git a/ui/v2.5/src/components/Performers/PerformerDetails/Performer.tsx b/ui/v2.5/src/components/Performers/PerformerDetails/Performer.tsx
+index 34eef82af..e5ce70e6d 100644
+--- a/ui/v2.5/src/components/Performers/PerformerDetails/Performer.tsx
++++ b/ui/v2.5/src/components/Performers/PerformerDetails/Performer.tsx
+@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
+ import { Button, Tabs, Tab, Col, Row } from "react-bootstrap";
+ import { FormattedMessage, useIntl } from "react-intl";
+ import { useHistory, Redirect, RouteComponentProps } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import cx from "classnames";
+ import Mousetrap from "mousetrap";
+ import * as GQL from "src/core/generated-graphql";
+diff --git a/ui/v2.5/src/components/Performers/Performers.tsx b/ui/v2.5/src/components/Performers/Performers.tsx
+index 7b6e32b8f..c13225907 100644
+--- a/ui/v2.5/src/components/Performers/Performers.tsx
++++ b/ui/v2.5/src/components/Performers/Performers.tsx
+@@ -1,6 +1,6 @@
+ import React from "react";
+ import { Route, Switch } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import { useTitleProps } from "src/hooks/title";
+ import Performer from "./PerformerDetails/Performer";
+ import PerformerCreate from "./PerformerDetails/PerformerCreate";
+diff --git a/ui/v2.5/src/components/SceneDuplicateChecker/SceneDuplicateChecker.tsx b/ui/v2.5/src/components/SceneDuplicateChecker/SceneDuplicateChecker.tsx
+index 667e7c711..91b2d52ad 100644
+--- a/ui/v2.5/src/components/SceneDuplicateChecker/SceneDuplicateChecker.tsx
++++ b/ui/v2.5/src/components/SceneDuplicateChecker/SceneDuplicateChecker.tsx
+@@ -1,3 +1,5 @@
++import { Helmet } from "src/utils/helmet";
++import { useTitleProps } from "src/hooks/title";
+ import React, { useMemo, useState } from "react";
+ import {
+   Button,
+@@ -63,6 +65,9 @@ function getGroupTotalSize(group: GQL.SlimSceneDataFragment[]) {
+ 
+ export const SceneDuplicateChecker: React.FC = () => {
+   const intl = useIntl();
++  const titleProps = useTitleProps({
++    id: "config.tools.scene_duplicate_checker",
++  });
+   const history = useHistory();
+   const query = new URLSearchParams(history.location.search);
+   const currentPage = Number.parseInt(query.get("page") ?? "1", 10);
+@@ -699,6 +704,7 @@ export const SceneDuplicateChecker: React.FC = () => {
+ 
+   return (
+     <Card id="scene-duplicate-checker" className="col col-xl-12 mx-auto">
++      <Helmet {...titleProps} />
+       <div className={CLASSNAME}>
+         {deletingScenes && selectedScenes && (
+           <DeleteScenesDialog
+diff --git a/ui/v2.5/src/components/SceneFilenameParser/SceneFilenameParser.tsx b/ui/v2.5/src/components/SceneFilenameParser/SceneFilenameParser.tsx
+index 6f0ab1027..01728cfee 100644
+--- a/ui/v2.5/src/components/SceneFilenameParser/SceneFilenameParser.tsx
++++ b/ui/v2.5/src/components/SceneFilenameParser/SceneFilenameParser.tsx
+@@ -1,3 +1,5 @@
++import { Helmet } from "src/utils/helmet";
++import { useTitleProps } from "src/hooks/title";
+ import React, { useEffect, useState, useCallback, useRef } from "react";
+ import { Button, Card, Form, Table } from "react-bootstrap";
+ import { FormattedMessage, useIntl } from "react-intl";
+@@ -35,6 +37,9 @@ const initialShowFieldsState = new Map<string, boolean>([
+ ]);
+ 
+ export const SceneFilenameParser: React.FC = () => {
++  const titleProps = useTitleProps({
++    id: "config.tools.scene_filename_parser.title",
++  });
+   const intl = useIntl();
+   const Toast = useToast();
+   const [parserResult, setParserResult] = useState<SceneParserResult[]>([]);
+@@ -404,6 +409,7 @@ export const SceneFilenameParser: React.FC = () => {
+ 
+   return (
+     <Card id="parser-container" className="col col-sm-9 mx-auto">
++      <Helmet {...titleProps} />
+       <h4>
+         {intl.formatMessage({ id: "config.tools.scene_filename_parser.title" })}
+       </h4>
+diff --git a/ui/v2.5/src/components/Scenes/SceneDetails/Scene.tsx b/ui/v2.5/src/components/Scenes/SceneDetails/Scene.tsx
+index 691224a45..2b72fe86d 100644
+--- a/ui/v2.5/src/components/Scenes/SceneDetails/Scene.tsx
++++ b/ui/v2.5/src/components/Scenes/SceneDetails/Scene.tsx
+@@ -9,7 +9,7 @@ import React, {
+ } from "react";
+ import { FormattedMessage, useIntl } from "react-intl";
+ import { useHistory, RouteComponentProps } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import * as GQL from "src/core/generated-graphql";
+ import {
+   mutateMetadataScan,
+diff --git a/ui/v2.5/src/components/Scenes/SceneDetails/SceneCreate.tsx b/ui/v2.5/src/components/Scenes/SceneDetails/SceneCreate.tsx
+index 928352eb6..36a19fb50 100644
+--- a/ui/v2.5/src/components/Scenes/SceneDetails/SceneCreate.tsx
++++ b/ui/v2.5/src/components/Scenes/SceneDetails/SceneCreate.tsx
+@@ -1,3 +1,4 @@
++import { Helmet } from "src/utils/helmet";
+ import React, { useEffect, useMemo, useState } from "react";
+ import { FormattedMessage, useIntl } from "react-intl";
+ import { useHistory, useLocation } from "react-router-dom";
+@@ -77,8 +78,16 @@ const SceneCreate: React.FC = PatchComponent("SceneCreate", () => {
+     }
+   }
+ 
++  const createTitle = intl.formatMessage(
++    { id: "actions.create_entity" },
++    { entityType: intl.formatMessage({ id: "scene" }) }
++  );
++
+   return (
+     <div className="row new-view justify-content-center" id="create-scene-page">
++      <Helmet>
++        <title>{createTitle}</title>
++      </Helmet>
+       <div className="col-md-8">
+         <h2>
+           <FormattedMessage
+diff --git a/ui/v2.5/src/components/Scenes/Scenes.tsx b/ui/v2.5/src/components/Scenes/Scenes.tsx
+index a9124fb8f..315fe308c 100644
+--- a/ui/v2.5/src/components/Scenes/Scenes.tsx
++++ b/ui/v2.5/src/components/Scenes/Scenes.tsx
+@@ -1,6 +1,6 @@
+ import React from "react";
+ import { Route, Switch } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import { useTitleProps } from "src/hooks/title";
+ import { lazyComponent } from "src/utils/lazyComponent";
+ import { View } from "../List/views";
+diff --git a/ui/v2.5/src/components/Settings/Settings.tsx b/ui/v2.5/src/components/Settings/Settings.tsx
+index 86a781445..f0a03ad4a 100644
+--- a/ui/v2.5/src/components/Settings/Settings.tsx
++++ b/ui/v2.5/src/components/Settings/Settings.tsx
+@@ -3,7 +3,7 @@ import { Tab, Nav, Row, Col, Form } from "react-bootstrap";
+ import { Redirect, useLocation } from "react-router-dom";
+ import { LinkContainer } from "react-router-bootstrap";
+ import { FormattedMessage } from "react-intl";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import { useTitleProps } from "src/hooks/title";
+ import { SettingsAboutPanel } from "./SettingsAboutPanel";
+ import { SettingsConfigurationPanel } from "./SettingsSystemPanel";
+diff --git a/ui/v2.5/src/components/Stats.tsx b/ui/v2.5/src/components/Stats.tsx
+index 6b5a49d83..371987590 100644
+--- a/ui/v2.5/src/components/Stats.tsx
++++ b/ui/v2.5/src/components/Stats.tsx
+@@ -1,3 +1,5 @@
++import { Helmet } from "src/utils/helmet";
++import { useTitleProps } from "src/hooks/title";
+ import React from "react";
+ import { useStats } from "src/core/StashService";
+ import { FormattedMessage, FormattedNumber } from "react-intl";
+@@ -7,6 +9,7 @@ import { FileSize } from "./Shared/FileSize";
+ import { useConfigurationContext } from "src/hooks/Config";
+ 
+ export const Stats: React.FC = () => {
++  const titleProps = useTitleProps({ id: "statistics" });
+   const { configuration } = useConfigurationContext();
+   const { sfwContentMode } = configuration.interface;
+ 
+@@ -31,6 +34,7 @@ export const Stats: React.FC = () => {
+ 
+   return (
+     <div className="mt-5">
++      <Helmet {...titleProps} />
+       <div className="col col-sm-8 m-sm-auto row stats">
+         <div className="stats-element">
+           <p className="title">
+diff --git a/ui/v2.5/src/components/Studios/StudioDetails/Studio.tsx b/ui/v2.5/src/components/Studios/StudioDetails/Studio.tsx
+index 4ddc32831..262b8a33c 100644
+--- a/ui/v2.5/src/components/Studios/StudioDetails/Studio.tsx
++++ b/ui/v2.5/src/components/Studios/StudioDetails/Studio.tsx
+@@ -2,7 +2,7 @@ import { Tabs, Tab, Form } from "react-bootstrap";
+ import React, { useEffect, useMemo, useState } from "react";
+ import { useHistory, Redirect, RouteComponentProps } from "react-router-dom";
+ import { FormattedMessage, useIntl } from "react-intl";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import cx from "classnames";
+ import Mousetrap from "mousetrap";
+ 
+diff --git a/ui/v2.5/src/components/Studios/Studios.tsx b/ui/v2.5/src/components/Studios/Studios.tsx
+index 956531fe0..d0feb7487 100644
+--- a/ui/v2.5/src/components/Studios/Studios.tsx
++++ b/ui/v2.5/src/components/Studios/Studios.tsx
+@@ -1,6 +1,6 @@
+ import React from "react";
+ import { Route, Switch } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import { useTitleProps } from "src/hooks/title";
+ import Studio from "./StudioDetails/Studio";
+ import StudioCreate from "./StudioDetails/StudioCreate";
+diff --git a/ui/v2.5/src/components/Tags/TagDetails/Tag.tsx b/ui/v2.5/src/components/Tags/TagDetails/Tag.tsx
+index 8f54b9104..98ac72c88 100644
+--- a/ui/v2.5/src/components/Tags/TagDetails/Tag.tsx
++++ b/ui/v2.5/src/components/Tags/TagDetails/Tag.tsx
+@@ -2,7 +2,7 @@ import { Button, Tabs, Tab, Form } from "react-bootstrap";
+ import React, { useEffect, useMemo, useState } from "react";
+ import { useHistory, Redirect, RouteComponentProps } from "react-router-dom";
+ import { FormattedMessage, useIntl } from "react-intl";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import cx from "classnames";
+ import Mousetrap from "mousetrap";
+ 
+diff --git a/ui/v2.5/src/components/Tags/Tags.tsx b/ui/v2.5/src/components/Tags/Tags.tsx
+index a4336fea9..37802c7ef 100644
+--- a/ui/v2.5/src/components/Tags/Tags.tsx
++++ b/ui/v2.5/src/components/Tags/Tags.tsx
+@@ -1,6 +1,6 @@
+ import React from "react";
+ import { Route, Switch } from "react-router-dom";
+-import { Helmet } from "react-helmet";
++import { Helmet } from "src/utils/helmet";
+ import { useTitleProps } from "src/hooks/title";
+ import Tag from "./TagDetails/Tag";
+ import TagCreate from "./TagDetails/TagCreate";
+diff --git a/ui/v2.5/src/pluginApi.d.ts b/ui/v2.5/src/pluginApi.d.ts
+index aa7ed6e27..fe076ca5b 100644
+--- a/ui/v2.5/src/pluginApi.d.ts
++++ b/ui/v2.5/src/pluginApi.d.ts
+@@ -621,6 +621,7 @@ declare namespace PluginApi {
+     const ReactFontAwesome: typeof import("@fortawesome/react-fontawesome");
+     const ReactSelect: typeof import("react-select");
+     const ReactSlick: typeof import("@ant-design/react-slick");
++    const ReactHelmet: typeof import("./utils/helmet");
+ 
+     // @ts-expect-error
+     import { MousetrapStatic } from "mousetrap";
+diff --git a/ui/v2.5/src/pluginApi.tsx b/ui/v2.5/src/pluginApi.tsx
+index 9704b8209..71e87819d 100644
+--- a/ui/v2.5/src/pluginApi.tsx
++++ b/ui/v2.5/src/pluginApi.tsx
+@@ -16,6 +16,7 @@ import * as FontAwesomeBrands from "@fortawesome/free-brands-svg-icons";
+ import * as ReactFontAwesome from "@fortawesome/react-fontawesome";
+ import * as ReactSelect from "react-select";
+ import * as ReactSlick from "@ant-design/react-slick";
++import * as ReactHelmet from "./utils/helmet";
+ import { useSpriteInfo } from "./hooks/sprite";
+ import { useToast } from "./hooks/Toast";
+ import Event from "./hooks/event";
+@@ -85,6 +86,8 @@ export const PluginApi = {
+     ReactFontAwesome,
+     ReactSelect,
+     ReactSlick,
++    // plugin pages set their title with ReactHelmet.Helmet, as Stash's pages do
++    ReactHelmet,
+   },
+   register: {
+     // register a route to be added to the main router
+diff --git a/ui/v2.5/src/utils/helmet.tsx b/ui/v2.5/src/utils/helmet.tsx
+new file mode 100644
+index 000000000..d042bb645
+--- /dev/null
++++ b/ui/v2.5/src/utils/helmet.tsx
+@@ -0,0 +1,97 @@
++import React, { useLayoutEffect, useRef } from "react";
++
++// Sets the document title (and <html> attributes), as react-helmet did for
++// the props Stash uses. react-helmet (and react-helmet-async) register an
++// instance while it renders, so a render React 18 throws away (a lazy page
++// still loading, an interrupted transition) left its title registered for
++// good: the first scene opened stayed at the front of every later title.
++// Here an instance registers in a layout effect, which only runs for what
++// React commits, and unregisters when it unmounts.
++//
++// Instances are applied in the order they mounted, a later one winning: the
++// app's (template "%s | Stash"), then a section's ("%s | Scenes | Stash"),
++// then a page's title. A title fills the innermost template; with no title,
++// the innermost default title is used.
++
++export interface IHelmetProps {
++  title?: string;
++  titleTemplate?: string;
++  defaultTitle?: string;
++  htmlAttributes?: Record<string, string>;
++  children?: React.ReactNode;
++}
++
++interface IEntry {
++  props: IHelmetProps;
++}
++
++const entries: IEntry[] = [];
++
++// The text of a <title> child, if there is one.
++function childTitle(children: React.ReactNode): string | undefined {
++  let found: string | undefined;
++  React.Children.forEach(children, (c) => {
++    if (React.isValidElement(c) && c.type === "title") {
++      const inner = (c.props as { children?: React.ReactNode }).children;
++      found = React.Children.toArray(inner)
++        .filter((t) => typeof t === "string" || typeof t === "number")
++        .join("");
++    }
++  });
++  return found;
++}
++
++export function computeTitle(list: IHelmetProps[]): string | undefined {
++  let title: string | undefined;
++  let template: string | undefined;
++  let defaultTitle: string | undefined;
++  for (const p of list) {
++    const t = p.title ?? childTitle(p.children);
++    if (t) title = t;
++    if (p.titleTemplate) template = p.titleTemplate;
++    if (p.defaultTitle) defaultTitle = p.defaultTitle;
++  }
++  if (title) {
++    const t = title;
++    return template ? template.replace(/%s/g, () => t) : t;
++  }
++  return defaultTitle;
++}
++
++function apply() {
++  const list = entries.map((e) => e.props);
++  const title = computeTitle(list);
++  if (title !== undefined && document.title !== title) {
++    document.title = title;
++  }
++  for (const p of list) {
++    for (const [k, v] of Object.entries(p.htmlAttributes ?? {})) {
++      if (document.documentElement.getAttribute(k) !== v) {
++        document.documentElement.setAttribute(k, v);
++      }
++    }
++  }
++}
++
++export const Helmet: React.FC<IHelmetProps> = (props) => {
++  const entry = useRef<IEntry>({ props });
++  entry.current.props = props;
++
++  useLayoutEffect(() => {
++    const e = entry.current;
++    entries.push(e);
++    apply();
++    return () => {
++      const i = entries.indexOf(e);
++      if (i >= 0) entries.splice(i, 1);
++      apply();
++    };
++  }, []);
++
++  // props changed (a scene's title loaded): apply again
++  useLayoutEffect(() => {
++    apply();
++  });
++
++  return null;
++};

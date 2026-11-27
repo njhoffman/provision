@@ -1,0 +1,1127 @@
+diff --git a/graphql/schema/schema.graphql b/graphql/schema/schema.graphql
+index 0868ab79d..f22231437 100644
+--- a/graphql/schema/schema.graphql
++++ b/graphql/schema/schema.graphql
+@@ -566,6 +566,13 @@ type Mutation {
+ 
+   stopJob(job_id: ID!): Boolean!
+   stopAllJobs: Boolean!
++  """
++  Pauses a running job that is pausable, so the jobs queued after it run.
++  Generate pauses once its in-flight tasks finish; plugin tasks pause at once.
++  """
++  pauseJob(job_id: ID!): Boolean!
++  "Puts a paused job back in the queue; it carries on from where it paused when its turn comes"
++  resumeJob(job_id: ID!): Boolean!
+ 
+   "Submit fingerprints to stash-box instance"
+   submitStashBoxFingerprints(
+diff --git a/graphql/schema/types/job.graphql b/graphql/schema/types/job.graphql
+index 0bdd80704..3882ef146 100644
+--- a/graphql/schema/types/job.graphql
++++ b/graphql/schema/types/job.graphql
+@@ -5,6 +5,8 @@ enum JobStatus {
+   STOPPING
+   CANCELLED
+   FAILED
++  "Started, then paused: out of the running slot until resumed"
++  PAUSED
+ }
+ 
+ type Job {
+@@ -17,6 +19,8 @@ type Job {
+   endTime: Time
+   addTime: Time!
+   error: String
++  "Whether pauseJob can pause the job while it runs"
++  pausable: Boolean!
+ }
+ 
+ input FindJobInput {
+diff --git a/internal/api/resolver_mutation_job.go b/internal/api/resolver_mutation_job.go
+index 74ced81d5..738a6462a 100644
+--- a/internal/api/resolver_mutation_job.go
++++ b/internal/api/resolver_mutation_job.go
+@@ -18,6 +18,30 @@ func (r *mutationResolver) StopJob(ctx context.Context, jobID string) (bool, err
+ 	return true, nil
+ }
+ 
++func (r *mutationResolver) PauseJob(ctx context.Context, jobID string) (bool, error) {
++	id, err := strconv.Atoi(jobID)
++	if err != nil {
++		return false, fmt.Errorf("converting id: %w", err)
++	}
++	if err := manager.GetInstance().JobManager.PauseJob(id); err != nil {
++		return false, err
++	}
++
++	return true, nil
++}
++
++func (r *mutationResolver) ResumeJob(ctx context.Context, jobID string) (bool, error) {
++	id, err := strconv.Atoi(jobID)
++	if err != nil {
++		return false, fmt.Errorf("converting id: %w", err)
++	}
++	if err := manager.GetInstance().JobManager.ResumeJob(id); err != nil {
++		return false, err
++	}
++
++	return true, nil
++}
++
+ func (r *mutationResolver) StopAllJobs(ctx context.Context) (bool, error) {
+ 	manager.GetInstance().JobManager.CancelAll()
+ 	return true, nil
+diff --git a/internal/api/resolver_query_job.go b/internal/api/resolver_query_job.go
+index 44b6b15c4..2c6101f81 100644
+--- a/internal/api/resolver_query_job.go
++++ b/internal/api/resolver_query_job.go
+@@ -53,6 +53,7 @@ func jobToJobModel(j job.Job) *Job {
+ 		EndTime:     j.EndTime,
+ 		AddTime:     j.AddTime,
+ 		Error:       jobError,
++		Pausable:    j.Pausable,
+ 	}
+ 
+ 	if j.Progress != -1 {
+diff --git a/internal/manager/task_generate.go b/internal/manager/task_generate.go
+index e137e8790..9a93e3548 100644
+--- a/internal/manager/task_generate.go
++++ b/internal/manager/task_generate.go
+@@ -179,6 +179,8 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+ 
+ 	j.progress = progress
+ 	progress.Kinds(j.selectedKinds()...)
++	// pauses between tasks, once the in-flight ones finish
++	progress.Pausable()
+ 
+ 	queue := make(chan Task, generateQueueSize)
+ 	go func() {
+@@ -353,6 +355,16 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+ 			continue
+ 		}
+ 
++		if progress.PauseRequested() {
++			// let the running tasks finish, so a paused Generate holds no
++			// file locks and runs no ffmpeg while the next job runs
++			wg.Wait()
++			progress.PausePoint(ctx)
++			if job.IsCancelled(ctx) {
++				continue
++			}
++		}
++
+ 		wg.Add()
+ 		// #1879 - need to make a copy of f - otherwise there is a race condition
+ 		// where f is changed when the goroutine runs
+diff --git a/internal/manager/task_plugin.go b/internal/manager/task_plugin.go
+index fb8cea0cb..e4dee32a5 100644
+--- a/internal/manager/task_plugin.go
++++ b/internal/manager/task_plugin.go
+@@ -28,6 +28,11 @@ func (s *Manager) RunPluginTask(
+ 			return fmt.Errorf("error running plugin task: %w", err)
+ 		}
+ 
++		if f, ok := task.(plugin.Freezer); ok && f.CanFreeze() {
++			// paused by stopping its processes (SIGSTOP), resumed by SIGCONT
++			progress.SetFreezer(f.Freeze, f.Thaw)
++		}
++
+ 		done := make(chan bool)
+ 		go func() {
+ 			defer close(done)
+diff --git a/pkg/job/job.go b/pkg/job/job.go
+index 934487d74..31b1c55d5 100644
+--- a/pkg/job/job.go
++++ b/pkg/job/job.go
+@@ -4,6 +4,8 @@ package job
+ import (
+ 	"context"
+ 	"time"
++
++	"github.com/stashapp/stash/pkg/logger"
+ )
+ 
+ type JobExecFn func(ctx context.Context, progress *Progress) error
+@@ -45,6 +47,9 @@ const (
+ 	StatusCancelled Status = "CANCELLED"
+ 	// StatusFailed means that the job failed.
+ 	StatusFailed Status = "FAILED"
++	// StatusPaused means that the job was paused: started, but out of the
++	// running slot until it is resumed.
++	StatusPaused Status = "PAUSED"
+ )
+ 
+ // Job represents the status of a queued or running job.
+@@ -60,6 +65,13 @@ type Job struct {
+ 	EndTime   *time.Time
+ 	AddTime   time.Time
+ 	Error     *string
++	// Pausable: the job can be paused (PauseJob) while it runs.
++	Pausable bool
++
++	pause pauseState
++
++	// done is closed when the job's exec has returned.
++	done chan struct{}
+ 
+ 	// counts: the per-kind counts line (Progress.Kinds), kept as the job's
+ 	// details once it is done; "" when the job counts no kinds.
+@@ -84,6 +96,7 @@ func (j *Job) statusCopy() Job {
+ 		EndTime:     j.EndTime,
+ 		AddTime:     j.AddTime,
+ 		Error:       j.Error,
++		Pausable:    j.Pausable,
+ 	}
+ }
+ 
+@@ -101,10 +114,18 @@ func (j *Job) TimeElapsed() time.Duration {
+ }
+ 
+ func (j *Job) cancel() {
+-	switch j.Status {
+-	case StatusReady:
++	switch {
++	case j.pause.detached && (j.Status == StatusPaused || j.Status == StatusReady):
++		// started: its exec returns once cancelled, and removes the job
++		j.Status = StatusStopping
++		if j.pause.thaw != nil {
++			if err := j.pause.thaw(); err != nil {
++				logger.Warnf("thawing cancelled job %d: %v", j.ID, err)
++			}
++		}
++	case j.Status == StatusReady:
+ 		j.Status = StatusCancelled
+-	case StatusRunning:
++	case j.Status == StatusRunning:
+ 		j.Status = StatusStopping
+ 	}
+ 
+diff --git a/pkg/job/manager.go b/pkg/job/manager.go
+index cc232d2d0..025b9e477 100644
+--- a/pkg/job/manager.go
++++ b/pkg/job/manager.go
+@@ -63,6 +63,11 @@ func (m *Manager) Add(ctx context.Context, description string, e JobExec) int {
+ 		AddTime:     t,
+ 		exec:        e,
+ 		outerCtx:    ctx,
++		pause: pauseState{
++			queued: true,
++			paused: make(chan struct{}, 1),
++			resume: make(chan struct{}, 1),
++		},
+ 	}
+ 
+ 	m.queue = append(m.queue, &j)
+@@ -158,15 +163,24 @@ func (m *Manager) dispatcher() {
+ 			}
+ 		}
+ 
+-		done := m.dispatch(j.outerCtx, j)
++		if j.pause.detached {
++			// a resumed job: it carries on from its pause
++			m.resume(j)
++		} else {
++			m.dispatch(j.outerCtx, j)
++		}
+ 
+-		// unlock the mutex and wait for the job to finish
++		// unlock the mutex and wait for the job to finish or pause
+ 		m.mutex.Unlock()
+-		<-done
+-		m.mutex.Lock()
+-
+-		// remove the job from the queue
+-		m.removeJob(j)
++		select {
++		case <-j.done:
++			m.mutex.Lock()
++			// remove the job from the queue
++			m.removeJob(j)
++		case <-j.pause.paused:
++			// it stays in the queue, paused; the next job runs
++			m.mutex.Lock()
++		}
+ 
+ 		// process next job
+ 	}
+@@ -193,6 +207,7 @@ func (m *Manager) dispatch(ctx context.Context, j *Job) (done chan struct{}) {
+ 	j.cancelFunc = cancelFunc
+ 
+ 	done = make(chan struct{})
++	j.done = done
+ 	go m.executeJob(ctx, j, done)
+ 
+ 	m.notifyJobUpdate(j)
+@@ -233,6 +248,12 @@ func (m *Manager) onJobFinish(job *Job) {
+ 	}
+ 	t := time.Now()
+ 	job.EndTime = &t
++
++	if job.pause.detached {
++		// cancelled while paused: the dispatcher is not waiting on it
++		job.pause.detached = false
++		m.removeJob(job)
++	}
+ }
+ 
+ func (m *Manager) removeJob(job *Job) {
+diff --git a/pkg/job/pause.go b/pkg/job/pause.go
+new file mode 100644
+index 000000000..16280831c
+--- /dev/null
++++ b/pkg/job/pause.go
+@@ -0,0 +1,172 @@
++package job
++
++import (
++	"context"
++	"errors"
++	"fmt"
++
++	"github.com/stashapp/stash/pkg/logger"
++)
++
++// Pausing: a paused job steps out of the queue's single running slot, so the
++// jobs queued after it run; resumed, it goes back in the queue as ready and
++// carries on from where it stopped when its turn comes. Only jobs run by the
++// dispatcher (Add, not Start) pause, and only those whose exec says how:
++//   - Progress.Pausable: the job stops at its next PausePoint, a point between
++//     its tasks where it holds no locks or transactions (in-flight tasks finish
++//     first, so a pause can take as long as one task);
++//   - Progress.SetFreezer: the job is frozen at once (a plugin's process group
++//     is sent SIGSTOP) and thawed on resume.
++// A paused job does not survive a restart, as queued jobs do not.
++
++var (
++	// ErrNotPausable: the job does not exist, is not running, or cannot pause.
++	ErrNotPausable = errors.New("job cannot be paused")
++	// ErrNotPaused: the job does not exist or is not paused.
++	ErrNotPaused = errors.New("job is not paused")
++)
++
++// pauseState is a Job's pause bookkeeping; guarded by the Manager's mutex.
++type pauseState struct {
++	// queued: run by the dispatcher (Add); Start's jobs never pause.
++	queued bool
++	// gated: pauses at PausePoint (Progress.Pausable).
++	gated bool
++	// freeze, thaw: pause and resume at once (Progress.SetFreezer).
++	freeze, thaw func() error
++	// requested: a gated job has been asked to pause at its next PausePoint.
++	requested bool
++	// detached: paused (or resumed and waiting for its turn); the dispatcher
++	// is not waiting on it, so it removes itself from the queue if it ends.
++	detached bool
++	// paused tells the dispatcher the job has stepped out; resume lets a gated
++	// job carry on. Both are buffered (1).
++	paused, resume chan struct{}
++}
++
++func (j *Job) pausable() bool {
++	return j.pause.queued && (j.pause.gated || j.pause.freeze != nil)
++}
++
++// Pausable says the job stops at its next PausePoint when asked to pause.
++func (p *Progress) Pausable() {
++	m, j := p.updater.m, p.updater.job
++	m.mutex.Lock()
++	defer m.mutex.Unlock()
++
++	j.pause.gated = true
++	j.Pausable = j.pausable()
++	m.notifyJobUpdate(j)
++}
++
++// SetFreezer says the job pauses at once by calling freeze, and resumes by
++// calling thaw.
++func (p *Progress) SetFreezer(freeze, thaw func() error) {
++	m, j := p.updater.m, p.updater.job
++	m.mutex.Lock()
++	defer m.mutex.Unlock()
++
++	j.pause.freeze, j.pause.thaw = freeze, thaw
++	j.Pausable = j.pausable()
++	m.notifyJobUpdate(j)
++}
++
++// PauseRequested reports whether the job has been asked to pause, so it can
++// let its in-flight tasks finish before calling PausePoint.
++func (p *Progress) PauseRequested() bool {
++	m, j := p.updater.m, p.updater.job
++	m.mutex.Lock()
++	defer m.mutex.Unlock()
++
++	return j.pause.requested
++}
++
++// PausePoint pauses the job here when it has been asked to, and returns once
++// it is resumed or cancelled. Call it only where the job holds no locks.
++func (p *Progress) PausePoint(ctx context.Context) {
++	m, j := p.updater.m, p.updater.job
++	m.mutex.Lock()
++	if !j.pause.requested {
++		m.mutex.Unlock()
++		return
++	}
++	j.pause.requested = false
++	m.markPaused(j)
++	m.mutex.Unlock()
++
++	logger.Infof("Paused job %d - %s", j.ID, j.Description)
++	select {
++	case <-j.pause.resume:
++	case <-ctx.Done():
++	}
++}
++
++// markPaused takes j out of the running slot. Assumes the lock is held.
++func (m *Manager) markPaused(j *Job) {
++	j.Status = StatusPaused
++	j.pause.detached = true
++	select {
++	case j.pause.paused <- struct{}{}:
++	default:
++	}
++	m.notifyJobUpdate(j)
++}
++
++// PauseJob pauses the running job id: a frozen job at once, a gated one at its
++// next PausePoint (it shows as running until then).
++func (m *Manager) PauseJob(id int) error {
++	m.mutex.Lock()
++	defer m.mutex.Unlock()
++
++	_, j := m.getJob(m.queue, id)
++	if j == nil || j.Status != StatusRunning || !j.pausable() {
++		return ErrNotPausable
++	}
++
++	if j.pause.freeze != nil {
++		if err := j.pause.freeze(); err != nil {
++			return fmt.Errorf("pausing job %d: %w", id, err)
++		}
++		m.markPaused(j)
++		logger.Infof("Paused job %d - %s", j.ID, j.Description)
++		return nil
++	}
++
++	j.pause.requested = true
++	return nil
++}
++
++// ResumeJob puts the paused job id back in the queue; it carries on when the
++// dispatcher reaches it (after the running job, before jobs queued after it).
++func (m *Manager) ResumeJob(id int) error {
++	m.mutex.Lock()
++	defer m.mutex.Unlock()
++
++	_, j := m.getJob(m.queue, id)
++	if j == nil || j.Status != StatusPaused {
++		return ErrNotPaused
++	}
++
++	j.Status = StatusReady
++	m.notEmpty.Broadcast()
++	m.notifyJobUpdate(j)
++	return nil
++}
++
++// resume lets the paused job j carry on. Assumes the lock is held.
++func (m *Manager) resume(j *Job) {
++	j.pause.detached = false
++	j.Status = StatusRunning
++	if j.pause.thaw != nil {
++		if err := j.pause.thaw(); err != nil {
++			logger.Errorf("resuming job %d: %v", j.ID, err)
++		}
++	} else {
++		select {
++		case j.pause.resume <- struct{}{}:
++		default:
++		}
++	}
++	logger.Infof("Resumed job %d - %s", j.ID, j.Description)
++	m.notifyJobUpdate(j)
++}
+diff --git a/pkg/job/pause_test.go b/pkg/job/pause_test.go
+new file mode 100644
+index 000000000..4650953fa
+--- /dev/null
++++ b/pkg/job/pause_test.go
+@@ -0,0 +1,270 @@
++package job
++
++import (
++	"context"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++const pauseWait = 5 * time.Second
++
++type events struct {
++	mu   sync.Mutex
++	list []string
++}
++
++func (e *events) add(s string) {
++	e.mu.Lock()
++	defer e.mu.Unlock()
++	e.list = append(e.list, s)
++}
++
++func (e *events) get() []string {
++	e.mu.Lock()
++	defer e.mu.Unlock()
++	return append([]string(nil), e.list...)
++}
++
++func status(m *Manager, id int) Status {
++	if j := m.GetJob(id); j != nil {
++		return j.Status
++	}
++	return ""
++}
++
++func waitStatus(t *testing.T, m *Manager, id int, want Status) {
++	t.Helper()
++	require.Eventually(t, func() bool { return status(m, id) == want }, pauseWait, 5*time.Millisecond,
++		"job %d to be %s (is %s)", id, want, status(m, id))
++}
++
++// gatedJob runs steps tasks, stopping at a PausePoint before each; step 1
++// waits for release so the test can ask for a pause while it runs.
++func gatedJob(ev *events, release chan struct{}, steps int) JobExec {
++	return MakeJobExec(func(ctx context.Context, p *Progress) error {
++		p.Pausable()
++		for i := 1; i <= steps; i++ {
++			p.PausePoint(ctx)
++			if IsCancelled(ctx) {
++				ev.add("a cancelled")
++				return nil
++			}
++			if i == 1 {
++				<-release
++			}
++			ev.add("a step")
++		}
++		ev.add("a done")
++		return nil
++	})
++}
++
++func TestPausedJobLetsTheNextOneRunAndResumes(t *testing.T) {
++	m := NewManager()
++	defer m.Stop()
++	ev := &events{}
++	release := make(chan struct{})
++
++	a := m.Add(context.Background(), "a", gatedJob(ev, release, 2))
++	b := m.Add(context.Background(), "b", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		ev.add("b done")
++		return nil
++	}))
++
++	waitStatus(t, m, a, StatusRunning)
++	require.Eventually(t, func() bool { return m.GetJob(a).Pausable }, pauseWait, 5*time.Millisecond)
++	require.NoError(t, m.PauseJob(a))
++	assert.Equal(t, StatusRunning, status(m, a), "a gated job runs until its next PausePoint")
++	close(release)
++
++	waitStatus(t, m, a, StatusPaused)
++	waitStatus(t, m, b, StatusFinished)
++	assert.Equal(t, []string{"a step", "b done"}, ev.get(), "b ran while a was paused")
++
++	require.NoError(t, m.ResumeJob(a))
++	waitStatus(t, m, a, StatusFinished)
++	assert.Equal(t, []string{"a step", "b done", "a step", "a done"}, ev.get(), "a carried on from its pause")
++}
++
++func TestResumedJobWaitsForTheRunningOne(t *testing.T) {
++	m := NewManager()
++	defer m.Stop()
++	ev := &events{}
++	release := make(chan struct{})
++	close(release)
++	bRelease := make(chan struct{})
++
++	var aProgress *Progress
++	ready := make(chan struct{})
++	a := m.Add(context.Background(), "a", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		aProgress = p
++		p.Pausable()
++		close(ready)
++		for !p.PauseRequested() {
++			time.Sleep(time.Millisecond)
++		}
++		p.PausePoint(ctx)
++		ev.add("a done")
++		return nil
++	}))
++	b := m.Add(context.Background(), "b", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		<-bRelease
++		ev.add("b done")
++		return nil
++	}))
++
++	<-ready
++	require.NotNil(t, aProgress)
++	require.NoError(t, m.PauseJob(a))
++	waitStatus(t, m, a, StatusPaused)
++	waitStatus(t, m, b, StatusRunning)
++
++	require.NoError(t, m.ResumeJob(a))
++	assert.Equal(t, StatusReady, status(m, a), "resumed, it waits its turn")
++	time.Sleep(20 * time.Millisecond)
++	assert.Empty(t, ev.get(), "one job runs at a time")
++
++	close(bRelease)
++	waitStatus(t, m, a, StatusFinished)
++	assert.Equal(t, []string{"b done", "a done"}, ev.get())
++}
++
++func TestFrozenJobPausesAtOnce(t *testing.T) {
++	m := NewManager()
++	defer m.Stop()
++	ev := &events{}
++	finish := make(chan struct{})
++
++	a := m.Add(context.Background(), "plugin", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		p.SetFreezer(func() error { ev.add("freeze"); return nil }, func() error { ev.add("thaw"); return nil })
++		select {
++		case <-finish:
++		case <-ctx.Done():
++		}
++		return nil
++	}))
++	b := m.Add(context.Background(), "b", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		ev.add("b done")
++		return nil
++	}))
++
++	waitStatus(t, m, a, StatusRunning)
++	require.Eventually(t, func() bool { return m.GetJob(a).Pausable }, pauseWait, 5*time.Millisecond)
++	require.NoError(t, m.PauseJob(a))
++	assert.Equal(t, StatusPaused, status(m, a), "frozen at once")
++	waitStatus(t, m, b, StatusFinished)
++
++	require.NoError(t, m.ResumeJob(a))
++	require.Eventually(t, func() bool { return len(ev.get()) == 3 }, pauseWait, 5*time.Millisecond)
++	assert.Equal(t, []string{"freeze", "b done", "thaw"}, ev.get())
++	assert.Equal(t, StatusRunning, status(m, a))
++	close(finish)
++	waitStatus(t, m, a, StatusFinished)
++}
++
++func TestCancelPausedJob(t *testing.T) {
++	m := NewManager()
++	defer m.Stop()
++	ev := &events{}
++	release := make(chan struct{})
++
++	a := m.Add(context.Background(), "a", gatedJob(ev, release, 2))
++	waitStatus(t, m, a, StatusRunning)
++	require.Eventually(t, func() bool { return m.GetJob(a).Pausable }, pauseWait, 5*time.Millisecond)
++	require.NoError(t, m.PauseJob(a))
++	close(release)
++	waitStatus(t, m, a, StatusPaused)
++
++	m.CancelJob(a)
++	waitStatus(t, m, a, StatusCancelled)
++	assert.Equal(t, []string{"a step", "a cancelled"}, ev.get())
++	assert.Empty(t, m.GetQueue(), "it left the queue")
++	_, inGraveyard := m.getJob(m.graveyard, a)
++	assert.NotNil(t, inGraveyard)
++
++	// the dispatcher still runs new jobs
++	c := m.Add(context.Background(), "c", MakeJobExec(func(ctx context.Context, p *Progress) error { return nil }))
++	waitStatus(t, m, c, StatusFinished)
++}
++
++func TestCancelResumedJobWaitingItsTurn(t *testing.T) {
++	m := NewManager()
++	defer m.Stop()
++	thawed := make(chan struct{}, 1)
++	bRelease := make(chan struct{})
++
++	a := m.Add(context.Background(), "plugin", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		p.SetFreezer(func() error { return nil }, func() error { thawed <- struct{}{}; return nil })
++		<-ctx.Done()
++		return nil
++	}))
++	b := m.Add(context.Background(), "b", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		<-bRelease
++		return nil
++	}))
++
++	require.Eventually(t, func() bool { j := m.GetJob(a); return j != nil && j.Pausable }, pauseWait, 5*time.Millisecond)
++	require.NoError(t, m.PauseJob(a))
++	waitStatus(t, m, b, StatusRunning)
++	require.NoError(t, m.ResumeJob(a))
++
++	m.CancelJob(a)
++	<-thawed // thawed so it can see the cancel
++	waitStatus(t, m, a, StatusCancelled)
++	close(bRelease)
++	waitStatus(t, m, b, StatusFinished)
++}
++
++func TestPauseRefusals(t *testing.T) {
++	m := NewManager()
++	defer m.Stop()
++	release := make(chan struct{})
++	defer close(release)
++
++	plain := m.Add(context.Background(), "plain", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		<-release
++		return nil
++	}))
++	queued := m.Add(context.Background(), "queued", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		p.Pausable()
++		return nil
++	}))
++	started := m.Start(context.Background(), "started", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		p.Pausable()
++		<-release
++		return nil
++	}))
++
++	waitStatus(t, m, plain, StatusRunning)
++	waitStatus(t, m, started, StatusRunning)
++	assert.ErrorIs(t, m.PauseJob(plain), ErrNotPausable, "its exec does not pause")
++	assert.ErrorIs(t, m.PauseJob(queued), ErrNotPausable, "not running yet")
++	assert.ErrorIs(t, m.PauseJob(started), ErrNotPausable, "Start's jobs run beside the queue")
++	assert.False(t, m.GetJob(started).Pausable)
++	assert.ErrorIs(t, m.PauseJob(999), ErrNotPausable)
++	assert.ErrorIs(t, m.ResumeJob(plain), ErrNotPaused)
++	assert.ErrorIs(t, m.ResumeJob(999), ErrNotPaused)
++}
++
++func TestPauseRequestOnAFinishingJobIsHarmless(t *testing.T) {
++	m := NewManager()
++	defer m.Stop()
++	release := make(chan struct{})
++
++	a := m.Add(context.Background(), "a", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		p.Pausable()
++		<-release
++		return nil
++	}))
++	require.Eventually(t, func() bool { j := m.GetJob(a); return j != nil && j.Pausable }, pauseWait, 5*time.Millisecond)
++	require.NoError(t, m.PauseJob(a))
++	close(release)
++	waitStatus(t, m, a, StatusFinished)
++
++	b := m.Add(context.Background(), "b", MakeJobExec(func(ctx context.Context, p *Progress) error { return nil }))
++	waitStatus(t, m, b, StatusFinished)
++}
+diff --git a/pkg/plugin/freeze.go b/pkg/plugin/freeze.go
+new file mode 100644
+index 000000000..642eac31b
+--- /dev/null
++++ b/pkg/plugin/freeze.go
+@@ -0,0 +1,12 @@
++package plugin
++
++// Freezer is a Task that can be paused where it stands: its process (and the
++// processes it started) stopped, then continued.
++type Freezer interface {
++	// CanFreeze reports whether Freeze works on this platform and task.
++	CanFreeze() bool
++	// Freeze stops the task's processes.
++	Freeze() error
++	// Thaw continues them.
++	Thaw() error
++}
+diff --git a/pkg/plugin/freeze_unix.go b/pkg/plugin/freeze_unix.go
+new file mode 100644
+index 000000000..1274d53ba
+--- /dev/null
++++ b/pkg/plugin/freeze_unix.go
+@@ -0,0 +1,32 @@
++//go:build !windows
++
++package plugin
++
++import (
++	"errors"
++	"os/exec"
++	"syscall"
++)
++
++var errNotStarted = errors.New("plugin process not started")
++
++func setProcessGroup(cmd *exec.Cmd) {
++	if cmd.SysProcAttr == nil {
++		cmd.SysProcAttr = &syscall.SysProcAttr{}
++	}
++	cmd.SysProcAttr.Setpgid = true
++}
++
++// signalGroup sends sig to the plugin's process group.
++func (t *rawPluginTask) signalGroup(sig syscall.Signal) error {
++	if t.cmd == nil || t.cmd.Process == nil {
++		return errNotStarted
++	}
++	return syscall.Kill(-t.cmd.Process.Pid, sig)
++}
++
++func (t *rawPluginTask) CanFreeze() bool { return true }
++
++func (t *rawPluginTask) Freeze() error { return t.signalGroup(syscall.SIGSTOP) }
++
++func (t *rawPluginTask) Thaw() error { return t.signalGroup(syscall.SIGCONT) }
+diff --git a/pkg/plugin/freeze_unix_test.go b/pkg/plugin/freeze_unix_test.go
+new file mode 100644
+index 000000000..eb5b0fcc0
+--- /dev/null
++++ b/pkg/plugin/freeze_unix_test.go
+@@ -0,0 +1,64 @@
++//go:build linux
++
++package plugin
++
++import (
++	"os"
++	"os/exec"
++	"strconv"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++// procState: the state letter in /proc/pid/stat (T: stopped).
++func procState(t *testing.T, pid int) string {
++	t.Helper()
++	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
++	require.NoError(t, err)
++	s := string(b)
++	return strings.Fields(s[strings.LastIndexByte(s, ')')+1:])[0]
++}
++
++func TestFreezeStopsThePluginAndItsChildren(t *testing.T) {
++	cmd := exec.Command("sh", "-c", "sleep 30 & echo $!; wait")
++	setProcessGroup(cmd)
++	out, err := cmd.StdoutPipe()
++	require.NoError(t, err)
++	require.NoError(t, cmd.Start())
++	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
++
++	buf := make([]byte, 32)
++	n, err := out.Read(buf)
++	require.NoError(t, err)
++	child, err := strconv.Atoi(strings.TrimSpace(string(buf[:n])))
++	require.NoError(t, err)
++	defer func() { _ = killPid(child) }()
++
++	task := &rawPluginTask{cmd: cmd}
++	require.True(t, task.CanFreeze())
++	require.NoError(t, task.Freeze())
++	require.Eventually(t, func() bool { return procState(t, cmd.Process.Pid) == "T" && procState(t, child) == "T" },
++		2*time.Second, 10*time.Millisecond, "the plugin and its child are stopped")
++
++	require.NoError(t, task.Thaw())
++	require.Eventually(t, func() bool { return procState(t, child) != "T" }, 2*time.Second, 10*time.Millisecond)
++	assert.NotEqual(t, "T", procState(t, cmd.Process.Pid))
++}
++
++func TestFreezeBeforeStart(t *testing.T) {
++	task := &rawPluginTask{}
++	assert.ErrorIs(t, task.Freeze(), errNotStarted)
++	assert.ErrorIs(t, task.Thaw(), errNotStarted)
++}
++
++func killPid(pid int) error {
++	p, err := os.FindProcess(pid)
++	if err != nil {
++		return err
++	}
++	return p.Kill()
++}
+diff --git a/pkg/plugin/freeze_windows.go b/pkg/plugin/freeze_windows.go
+new file mode 100644
+index 000000000..ffcd5998e
+--- /dev/null
++++ b/pkg/plugin/freeze_windows.go
+@@ -0,0 +1,18 @@
++//go:build windows
++
++package plugin
++
++import (
++	"errors"
++	"os/exec"
++)
++
++var errNoFreeze = errors.New("pausing plugin tasks is not supported on Windows")
++
++func setProcessGroup(cmd *exec.Cmd) {}
++
++func (t *rawPluginTask) CanFreeze() bool { return false }
++
++func (t *rawPluginTask) Freeze() error { return errNoFreeze }
++
++func (t *rawPluginTask) Thaw() error { return errNoFreeze }
+diff --git a/pkg/plugin/raw.go b/pkg/plugin/raw.go
+index 3ed33f37b..1aab93797 100644
+--- a/pkg/plugin/raw.go
++++ b/pkg/plugin/raw.go
+@@ -64,6 +64,10 @@ func (t *rawPluginTask) Start() error {
+ 		cmd = stashExec.Command(command[0], command[1:]...)
+ 	}
+ 
++	// its own process group, so pausing the job stops the plugin and the
++	// processes it runs (Freeze)
++	setProcessGroup(cmd)
++
+ 	stdin, err := cmd.StdinPipe()
+ 	if err != nil {
+ 		return fmt.Errorf("error getting plugin process stdin: %v", err)
+diff --git a/ui/v2.5/graphql/data/job.graphql b/ui/v2.5/graphql/data/job.graphql
+index 338f7522b..fa22c9de9 100644
+--- a/ui/v2.5/graphql/data/job.graphql
++++ b/ui/v2.5/graphql/data/job.graphql
+@@ -8,4 +8,5 @@ fragment JobData on Job {
+   endTime
+   addTime
+   error
++  pausable
+ }
+diff --git a/ui/v2.5/graphql/mutations/job.graphql b/ui/v2.5/graphql/mutations/job.graphql
+index f98b9aeb3..337472d36 100644
+--- a/ui/v2.5/graphql/mutations/job.graphql
++++ b/ui/v2.5/graphql/mutations/job.graphql
+@@ -2,6 +2,14 @@ mutation StopJob($job_id: ID!) {
+   stopJob(job_id: $job_id)
+ }
+ 
++mutation PauseJob($job_id: ID!) {
++  pauseJob(job_id: $job_id)
++}
++
++mutation ResumeJob($job_id: ID!) {
++  resumeJob(job_id: $job_id)
++}
++
+ mutation StopAllJobs {
+   stopAllJobs
+ }
+diff --git a/ui/v2.5/graphql/subscriptions.graphql b/ui/v2.5/graphql/subscriptions.graphql
+index a5bf4122d..289ad2700 100644
+--- a/ui/v2.5/graphql/subscriptions.graphql
++++ b/ui/v2.5/graphql/subscriptions.graphql
+@@ -9,6 +9,7 @@ subscription JobsSubscribe {
+       progress
+       error
+       startTime
++      pausable
+     }
+   }
+ }
+diff --git a/ui/v2.5/src/components/Settings/Tasks/JobTable.tsx b/ui/v2.5/src/components/Settings/Tasks/JobTable.tsx
+index 06adf1b06..c1abc2752 100644
+--- a/ui/v2.5/src/components/Settings/Tasks/JobTable.tsx
++++ b/ui/v2.5/src/components/Settings/Tasks/JobTable.tsx
+@@ -5,6 +5,8 @@ import {
+   faCircleExclamation,
+   faCog,
+   faHourglassStart,
++  faPause,
++  faPlay,
+   faTimes,
+ } from "@fortawesome/free-solid-svg-icons";
+ import moment from "moment/min/moment-with-locales";
+@@ -13,6 +15,8 @@ import { Button, Card, ProgressBar } from "react-bootstrap";
+ import { FormattedMessage, useIntl } from "react-intl";
+ import { Icon } from "src/components/Shared/Icon";
+ import {
++  mutatePauseJob,
++  mutateResumeJob,
+   mutateStopJob,
+   useJobQueue,
+   useJobsSubscribe,
+@@ -28,6 +32,7 @@ type JobFragment = Pick<
+   | "progress"
+   | "error"
+   | "startTime"
++  | "pausable"
+ >;
+ 
+ interface IJob {
+@@ -36,6 +41,9 @@ interface IJob {
+ 
+ const Task: React.FC<IJob> = ({ job }) => {
+   const [stopping, setStopping] = useState(false);
++  // pause asked for, until the job reports PAUSED (Generate first lets its
++  // in-flight tasks finish)
++  const [pausing, setPausing] = useState(false);
+   const [className, setClassName] = useState("");
+ 
+   useEffect(() => {
+@@ -55,16 +63,57 @@ const Task: React.FC<IJob> = ({ job }) => {
+     }
+   }, [job]);
+ 
++  useEffect(() => {
++    if (job.status !== GQL.JobStatus.Running) {
++      setPausing(false);
++    }
++  }, [job.status]);
++
+   async function stopJob() {
+     setStopping(true);
+     await mutateStopJob(job.id);
+   }
+ 
++  async function pauseOrResume() {
++    if (job.status === GQL.JobStatus.Paused) {
++      await mutateResumeJob(job.id);
++      return;
++    }
++    setPausing(true);
++    try {
++      await mutatePauseJob(job.id);
++    } catch {
++      setPausing(false);
++    }
++  }
++
+   function canStop() {
+     return (
+       !stopping &&
+       (job.status === GQL.JobStatus.Ready ||
+-        job.status === GQL.JobStatus.Running)
++        job.status === GQL.JobStatus.Running ||
++        job.status === GQL.JobStatus.Paused)
++    );
++  }
++
++  function maybeRenderPause() {
++    if (!job.pausable) {
++      return;
++    }
++    const paused = job.status === GQL.JobStatus.Paused;
++    const enabled =
++      !stopping &&
++      (paused || (job.status === GQL.JobStatus.Running && !pausing));
++    return (
++      <Button
++        className="minimal pause"
++        size="sm"
++        title={paused ? "Resume" : pausing ? "Pausing" : "Pause"}
++        onClick={() => pauseOrResume()}
++        disabled={!enabled}
++      >
++        <Icon icon={paused ? faPlay : faPause} />
++      </Button>
+     );
+   }
+ 
+@@ -82,6 +131,8 @@ const Task: React.FC<IJob> = ({ job }) => {
+         return "cancelled";
+       case GQL.JobStatus.Failed:
+         return "failed";
++      case GQL.JobStatus.Paused:
++        return "paused";
+     }
+   }
+ 
+@@ -109,6 +160,9 @@ const Task: React.FC<IJob> = ({ job }) => {
+       case GQL.JobStatus.Failed:
+         icon = faCircleExclamation;
+         break;
++      case GQL.JobStatus.Paused:
++        icon = faPause;
++        break;
+     }
+ 
+     return <Icon icon={icon} className={`fa-fw ${iconClass}`} />;
+@@ -116,14 +170,15 @@ const Task: React.FC<IJob> = ({ job }) => {
+ 
+   function maybeRenderProgress() {
+     if (
+-      job.status === GQL.JobStatus.Running &&
++      (job.status === GQL.JobStatus.Running ||
++        job.status === GQL.JobStatus.Paused) &&
+       job.progress !== undefined &&
+       job.progress !== null
+     ) {
+       const progress = job.progress * 100;
+       return (
+         <ProgressBar
+-          animated
++          animated={job.status === GQL.JobStatus.Running}
+           now={progress}
+           label={`${progress.toFixed(0)}%`}
+         />
+@@ -158,7 +213,8 @@ const Task: React.FC<IJob> = ({ job }) => {
+   function maybeRenderSubTasks() {
+     if (
+       job.status === GQL.JobStatus.Running ||
+-      job.status === GQL.JobStatus.Stopping
++      job.status === GQL.JobStatus.Stopping ||
++      job.status === GQL.JobStatus.Paused
+     ) {
+       return (
+         <div>
+@@ -189,6 +245,7 @@ const Task: React.FC<IJob> = ({ job }) => {
+         >
+           <Icon icon={faTimes} />
+         </Button>
++        {maybeRenderPause()}
+         <div className={`job-status ${getStatusClass()}`}>
+           <div className="job-description">
+             <div>
+diff --git a/ui/v2.5/src/components/Settings/styles.scss b/ui/v2.5/src/components/Settings/styles.scss
+index 3f3a292b4..40d123455 100644
+--- a/ui/v2.5/src/components/Settings/styles.scss
++++ b/ui/v2.5/src/components/Settings/styles.scss
+@@ -314,10 +314,15 @@
+     color: $danger;
+   }
+ 
+-  .ready .fa-icon {
++  .ready .fa-icon,
++  .paused .fa-icon {
+     color: $warning;
+   }
+ 
++  .paused {
++    color: $text-muted;
++  }
++
+   .cancelled,
+   .finished {
+     color: $text-muted;
+diff --git a/ui/v2.5/src/core/StashService.ts b/ui/v2.5/src/core/StashService.ts
+index e46ef8de4..707ecfc54 100644
+--- a/ui/v2.5/src/core/StashService.ts
++++ b/ui/v2.5/src/core/StashService.ts
+@@ -2839,6 +2839,18 @@ export const mutateStopJob = (jobID: string) =>
+     variables: { job_id: jobID },
+   });
+ 
++export const mutatePauseJob = (jobID: string) =>
++  client.mutate<GQL.PauseJobMutation>({
++    mutation: GQL.PauseJobDocument,
++    variables: { job_id: jobID },
++  });
++
++export const mutateResumeJob = (jobID: string) =>
++  client.mutate<GQL.ResumeJobMutation>({
++    mutation: GQL.ResumeJobDocument,
++    variables: { job_id: jobID },
++  });
++
+ const setupMutationImpactedQueries = [
+   GQL.ConfigurationDocument,
+   GQL.SystemStatusDocument,

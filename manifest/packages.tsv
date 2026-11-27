@@ -1,0 +1,194 @@
+# Packages and tools installed by deploy. Tab-separated; extra tabs between
+# columns are fine (read collapses them); use - for an empty field.
+#
+#   cmd     commands this row provides, comma-separated (- for libs/metapackages).
+#           tests/deploy_test.bats checks every command the config probes for
+#           (has/command -v/$commands) is listed here or in ignore.txt.
+#   tier    minimal: needed for the config to load cleanly on any host
+#           full:    workstation extras (implies minimal)
+#   method  apt      source = apt package; extra = binary name when it differs
+#                    from cmd (Debian renames: fdfind, batcat), symlinked
+#                    into ~/.local/bin/<cmd>
+#           gh       single binary from a GitHub release -> ~/.local/bin
+#           gh-opt   release tree kept in ~/.local/opt/<cmd>, binary symlinked
+#           gh-deb   .deb from a GitHub release, installed via apt
+#           fn       source = function defined in steps/30-tools.sh
+#           go       source = module, `go install MODULE@latest` (gup updates it)
+#           cargo    source = crate, `cargo install --locked`; extra = crate
+#                    features, comma-separated (`--features`)
+#           pnpm     source = package, `pnpm add -g`
+#           uv       source = package, `uv tool install`
+#           ghq      source = owner/repo, cloned with ghq; extra = the paths to
+#                    link into ~/.local/bin, comma-separated
+#           url      source = URL of a single script -> ~/.local/bin/<cmd>
+#   source  apt package | owner/repo | function name | module | crate | package | URL
+#   extra   apt: binary alias | gh*: asset regex ({arch} = this machine's
+#           arch in any common spelling) | ghq: paths to link
+#   hosts   optional: wsl = only under WSL, nowsl = never under WSL
+#           (X11 desktop helpers); left out = every host
+#
+# Rows install in file order, so anything a fn row needs must come first.
+
+# cmd				tier	method	source			extra	hosts
+
+# --- base system ---------------------------------------------------------
+-				minimal	apt	build-essential		-
+-				minimal	apt	ca-certificates		-
+-				minimal	apt	locales			-
+-				minimal	apt	ncurses-term		-
+-				minimal	apt	bash-completion		-
+dircolors			minimal	apt	coreutils		-
+sudo				minimal	apt	sudo			-
+zsh				minimal	apt	zsh			-
+git				minimal	apt	git			-
+curl				minimal	apt	curl			-
+make				minimal	apt	make			-
+# fzf-tab's C module (zsh/plugins/widgets.zsh builds it on zinit clone/update)
+autoconf				full	apt	autoconf			-
+-				full	apt	libncurses-dev		-
+perl				minimal	apt	perl			-
+unzip				minimal	apt	unzip			-
+xz				minimal	apt	xz-utils		-
+file				minimal	apt	file			-
+less				minimal	apt	less			-
+man				minimal	apt	man-db			-
+pstree				minimal	apt	psmisc			-
+rsync				minimal	apt	rsync			-
+gpg,gpgconf,gpg-agent		minimal	apt	gnupg			-
+keychain			minimal	apt	keychain		-
+python3				minimal	apt	python3			-
+
+# --- required by zsh plugins and alias files ----------------------------
+sqlite3				minimal	apt	sqlite3			-
+gawk				minimal	apt	gawk			-
+lua				minimal	apt	lua5.4			-
+luarocks			full	apt	luarocks			-
+pandoc				full	apt	pandoc			-
+shellcheck			full	apt	shellcheck		-
+
+# --- interactive tools the config wires up --------------------------------
+tmux				minimal	apt	tmux			-
+rg				minimal	apt	ripgrep			-
+fd				minimal	apt	fd-find			fdfind
+bat				minimal	apt	bat			batcat
+jq				minimal	apt	jq			-
+direnv				minimal	apt	direnv			-
+bats				minimal	apt	bats			-
+fzf				minimal	gh	junegunn/fzf		fzf-[0-9.]+-linux_{arch}\.tar\.gz
+lsd				minimal	gh	lsd-rs/lsd		lsd-v[0-9.]+-{arch}-unknown-linux-gnu\.tar\.gz
+nvim				minimal	gh-opt	neovim/neovim		nvim-linux-{arch}\.tar\.gz
+
+# --- workstation extras ---------------------------------------------------
+pkg-config			full	apt	pkg-config		-
+python				full	apt	python-is-python3	-
+ifconfig			full	apt	net-tools		-
+fasd				full	apt	fasd			-
+grc				full	apt	grc			-
+trash				full	apt	trash-cli		-
+fc-cache			full	apt	fontconfig		-
+xclip				full	apt	xclip			-
+kdeconnect-cli			full	apt	kdeconnect		-	nowsl
+gdbus				full	apt	libglib2.0-bin		-	nowsl
+-				full	apt	python3-xlib		-	nowsl
+-				full	apt	python3-pyte		-
+xsel				full	apt	xsel			-
+wl-copy,wl-paste		full	apt	wl-clipboard		-
+ssh-askpass			full	apt	ssh-askpass		-	nowsl
+fastfetch			full	gh-deb	fastfetch-cli/fastfetch	fastfetch-linux-{arch}-polyfilled\.deb
+gh				full	gh-deb	cli/cli		gh_[0-9.]+_linux_{arch}\.deb
+tv				full	gh	alexpasmantier/television	tv-[0-9.]+-{arch}-unknown-linux-gnu\.tar\.gz
+ghq				full	gh	x-motemen/ghq		ghq_linux_{arch}\.zip
+just				full	gh	casey/just		just-[0-9.]+-{arch}-unknown-linux-musl\.tar\.gz
+bun				full	gh	oven-sh/bun		bun-linux-{arch}\.zip
+tree-sitter			full	gh	tree-sitter/tree-sitter	tree-sitter-cli-linux-{arch}\.zip
+cargo-binstall			full	gh	cargo-bins/cargo-binstall	cargo-binstall-{arch}-unknown-linux-musl\.tgz
+pnpm				full	gh-opt	pnpm/pnpm		pnpm-linux-{arch}\.tar\.gz
+node,npm			full	fn	install_node		-
+
+# --- binaries kept out of scripts/ (see scripts/.gitignore) ----------------
+sad				full	gh	ms-jpq/sad		{arch}-unknown-linux-gnu\.zip
+oh-my-posh			full	gh	JanDeDobbeleer/oh-my-posh	posh-linux-{arch}
+ftee,bftee,dircnt		full	fn	build_c_tools		-
+
+# --- workstation utilities (carried over from provision steps/03-core.sh) -
+nmap				full	apt	nmap			-
+traceroute			full	apt	traceroute		-
+-				full	apt	cifs-utils		-
+-				full	apt	nfs-common		-
+smartctl			full	apt	smartmontools	-	nowsl
+ffmpeg,ffprobe			full	apt	ffmpeg			-
+anim_dump,img2webp,webpmux		full	apt	webp			-
+mpd				full	apt	mpd			-	nowsl
+playerctl			full	apt	playerctl		-	nowsl
+earlyoom			full	apt	earlyoom		-	nowsl
+mpc				full	apt	mpc			-
+ncmpcpp				full	apt	ncmpcpp			-
+xdotool				full	apt	xdotool			-	nowsl
+wmctrl				full	apt	wmctrl			-	nowsl
+alacritty			full	apt	alacritty		-	nowsl
+xremap				full	gh	xremap/xremap		xremap-linux-{arch}-x11\.zip	nowsl
+-				full	apt	python3-yaml		-	nowsl
+-				full	apt	python3-gi		-	nowsl
+-				full	apt	gir1.2-gtk-3.0		-	nowsl
+acpi_listen			full	apt	acpid			-	nowsl
+-				full	apt	libxss1			-	nowsl
+xprintidle			full	apt	xprintidle		-	nowsl
+xrandr				full	apt	x11-xserver-utils	-	nowsl
+sddm				full	apt	sddm			-	nowsl
+-				full	apt	sddm-theme-breeze	-	nowsl
+-				full	apt	qml6-module-qt5compat-graphicaleffects	-	nowsl
+-				full	apt	qml6-module-org-kde-plasma-plasma5support	-	nowsl
+-				full	apt	breeze-cursor-theme	-	nowsl
+ccze				full	apt	ccze			-
+most				full	apt	most			-
+
+# --- WSL: Windows clipboard and browser bridges ---------------------------
+win32yank.exe			full	gh	equalsraf/win32yank	win32yank-{arch}\.zip	wsl
+wslview				full	apt	wslu			-	wsl
+
+# --- build libraries for pyenv and source builds --------------------------
+-				full	apt	libssl-dev		-
+-				full	apt	libreadline-dev		-
+-				full	apt	libsqlite3-dev		-
+-				full	apt	libbz2-dev		-
+-				full	apt	libevent-dev		-
+-				full	apt	zlib1g-dev		-
+# toolsets crates: alt (zmq), gpg-tui (gpgme), hurl (bindgen needs libclang; libxml2, curl)
+-				full	apt	libzmq3-dev		-
+-				full	apt	libgpgme-dev		-
+-				full	apt	libclang-dev		-
+-				full	apt	libxml2-dev		-
+-				full	apt	libcurl4-openssl-dev		-
+
+# --- programs that zinit used to install (kept after pnpm, which they need) ---
+git-extras			full	apt	git-extras		-
+yadm				full	apt	yadm			-
+prettyping			full	apt	prettyping		-
+inxi				full	apt	inxi			-
+exiftool			full	apt	libimage-exiftool-perl	-
+git-quick-stats			full	apt	git-quick-stats		-
+go				full	fn	install_go_toolchain	-
+rustup,cargo,rustc		full	fn	install_rustup		-
+uv,uvx				full	fn	install_uv		-
+claude				full	fn	install_claude		-
+aws,aws_completer		full	fn	install_awscli		-
+gup				full	go	github.com/nao1215/gup	-
+ghq				full	go	github.com/x-motemen/ghq	-
+lazygit				full	go	github.com/jesseduffield/lazygit	-
+lazydocker			full	go	github.com/jesseduffield/lazydocker	-
+xurls				full	go	mvdan.cc/xurls/v2/cmd/xurls	-
+shdash				full	go	github.com/njhoffman/shdash/cmd/shdash	-
+hyperfine			full	cargo	hyperfine		-
+rgrc				full	cargo	rgrc			fancy-regex
+git-open			full	pnpm	git-open		-
+git-recent			full	pnpm	git-recent		-
+git-recall			full	pnpm	git-recall		-
+diff-so-fancy			full	pnpm	diff-so-fancy		-
+batgrep.sh,batdiff.sh,batman.sh,batpipe.sh,batwatch.sh,prettybat.sh	full	ghq	eth-p/bat-extras	src/batgrep.sh,src/batdiff.sh,src/batman.sh,src/batpipe.sh,src/batwatch.sh,src/prettybat.sh
+xpanes,tmux-xpanes		full	ghq	greymd/tmux-xpanes	bin/xpanes,bin/tmux-xpanes
+hr				full	ghq	LuRsT/hr		hr
+rmtrash,rmdirtrash		full	ghq	PhrozenByte/rmtrash	rmtrash,rmdirtrash
+stpv,stpvimg,stpvimgclr		full	ghq	Seirdy/stpv		stpv,stpvimg,stpvimgclr
+fzfp				full	ghq	kevinhwang91/fzf-tmux-script	popup/fzfp
+cht.sh				full	url	https://cht.sh/:cht.sh	-
+git-url,git-guclone,zgiturl	full	fn	install_git_url		-

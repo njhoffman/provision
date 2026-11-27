@@ -1,0 +1,523 @@
+diff --git a/internal/manager/task_generate.go b/internal/manager/task_generate.go
+index 520e591c6..e137e8790 100644
+--- a/internal/manager/task_generate.go
++++ b/internal/manager/task_generate.go
+@@ -73,6 +73,9 @@ type GenerateJob struct {
+ 
+ 	// skipTagID: scenes with this tag (skipTagName) are left out; 0: none.
+ 	skipTagID int
++
++	// progress: the running job's, for the per-kind counts; nil in tests.
++	progress *job.Progress
+ }
+ 
+ // skipTagName: Generate leaves scenes with this tag alone. File Quality tags a
+@@ -99,6 +102,67 @@ type totalsGenerate struct {
+ 	tasks int
+ }
+ 
++// Kinds of item in Generate's counts line (job.Progress.Kinds), named as its
++// "Generating ..." log line names them.
++const (
++	kindCovers          = "covers"
++	kindSprites         = "sprites"
++	kindPreviews        = "previews"
++	kindImagePreviews   = "image previews"
++	kindMarkers         = "markers"
++	kindTranscodes      = "transcodes"
++	kindPhashes         = "phashes"
++	kindImagePhashes    = "image phashes"
++	kindHeatmaps        = "heatmaps & speeds"
++	kindClipPreviews    = "image clip previews"
++	kindImageThumbnails = "image thumbnails"
++)
++
++// kindN: n items of one kind that a queued task makes.
++type kindN struct {
++	kind string
++	n    int
++}
++
++// countedTask: a queued task and the items it counts as done when it ends.
++type countedTask struct {
++	Task
++	kinds []kindN
++}
++
++// selectedKinds: the kinds this job's input asks for, in log line order.
++func (j *GenerateJob) selectedKinds() []string {
++	in := j.input
++	var out []string
++	for _, k := range []struct {
++		on   bool
++		kind string
++	}{
++		{in.Covers, kindCovers}, {in.Sprites, kindSprites}, {in.Previews, kindPreviews},
++		{in.ImagePreviews, kindImagePreviews},
++		{in.Markers || in.MarkerImagePreviews || in.MarkerScreenshots || len(in.MarkerIDs) > 0, kindMarkers},
++		{in.Transcodes, kindTranscodes}, {in.Phashes, kindPhashes}, {in.ImagePhashes, kindImagePhashes},
++		{in.InteractiveHeatmapsSpeeds, kindHeatmaps}, {in.ClipPreviews, kindClipPreviews},
++		{in.ImageThumbnails, kindImageThumbnails},
++	} {
++		if k.on {
++			out = append(out, k.kind)
++		}
++	}
++	return out
++}
++
++// enqueue queues task and adds the items it makes to the counts line.
++func (j *GenerateJob) enqueue(queue chan<- Task, task Task, kinds ...kindN) {
++	for _, k := range kinds {
++		if j.progress != nil {
++			j.progress.AddKindTotal(k.kind, k.n)
++		}
++	}
++	j.totals.tasks++
++	queue <- countedTask{Task: task, kinds: kinds}
++}
++
+ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error {
+ 	var scenes []*models.Scene
+ 	var markers []*models.SceneMarker
+@@ -113,6 +177,9 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+ 
+ 	logger.Infof("Generate started with %d parallel tasks", parallelTasks)
+ 
++	j.progress = progress
++	progress.Kinds(j.selectedKinds()...)
++
+ 	queue := make(chan Task, generateQueueSize)
+ 	go func() {
+ 		defer close(queue)
+@@ -292,6 +359,11 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+ 		localTask := f
+ 		go progress.ExecuteTask(localTask.GetDescription(), func() {
+ 			localTask.Start(ctx)
++			if c, ok := localTask.(countedTask); ok {
++				for _, k := range c.kinds {
++					progress.AddKindDone(k.kind, k.n)
++				}
++			}
+ 			wg.Done()
+ 			progress.Increment()
+ 		})
+@@ -469,8 +541,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+ 
+ 		if task.required(ctx) {
+ 			j.totals.covers++
+-			j.totals.tasks++
+-			queue <- task
++			j.enqueue(queue, task, kindN{kindCovers, 1})
+ 		}
+ 	}
+ 
+@@ -483,8 +554,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+ 
+ 		if task.required() {
+ 			j.totals.sprites++
+-			j.totals.tasks++
+-			queue <- task
++			j.enqueue(queue, task, kindN{kindSprites, 1})
+ 		}
+ 	}
+ 
+@@ -506,15 +576,17 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+ 		}
+ 
+ 		if task.required() {
++			var kinds []kindN
+ 			if task.videoPreviewRequired() {
+ 				j.totals.previews++
++				kinds = append(kinds, kindN{kindPreviews, 1})
+ 			}
+ 			if task.imagePreviewRequired() {
+ 				j.totals.imagePreviews++
++				kinds = append(kinds, kindN{kindImagePreviews, 1})
+ 			}
+ 
+-			j.totals.tasks++
+-			queue <- task
++			j.enqueue(queue, task, kinds...)
+ 		}
+ 	}
+ 
+@@ -534,9 +606,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+ 		markers := task.markersNeeded(ctx)
+ 		if markers > 0 {
+ 			j.totals.markers += int64(markers)
+-			j.totals.tasks++
+-
+-			queue <- task
++			j.enqueue(queue, task, kindN{kindMarkers, markers})
+ 		}
+ 	}
+ 
+@@ -551,8 +621,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+ 		}
+ 		if task.required() {
+ 			j.totals.transcodes++
+-			j.totals.tasks++
+-			queue <- task
++			j.enqueue(queue, task, kindN{kindTranscodes, 1})
+ 		}
+ 	}
+ 
+@@ -568,8 +637,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+ 
+ 			if task.required() {
+ 				j.totals.phashes++
+-				j.totals.tasks++
+-				queue <- task
++				j.enqueue(queue, task, kindN{kindPhashes, 1})
+ 			}
+ 		}
+ 	}
+@@ -584,8 +652,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+ 
+ 		if task.required() {
+ 			j.totals.interactiveHeatmapSpeeds++
+-			j.totals.tasks++
+-			queue <- task
++			j.enqueue(queue, task, kindN{kindHeatmaps, 1})
+ 		}
+ 	}
+ }
+@@ -602,8 +669,7 @@ func (j *GenerateJob) queueMarkerJob(g *generate.Generator, marker *models.Scene
+ 		generator:           g,
+ 	}
+ 	j.totals.markers++
+-	j.totals.tasks++
+-	queue <- task
++	j.enqueue(queue, task, kindN{kindMarkers, 1})
+ }
+ 
+ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image, queue chan<- Task) {
+@@ -615,8 +681,7 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image,
+ 
+ 		if task.required() {
+ 			j.totals.imageThumbnails++
+-			j.totals.tasks++
+-			queue <- task
++			j.enqueue(queue, task, kindN{kindImageThumbnails, 1})
+ 		}
+ 	}
+ 
+@@ -628,8 +693,7 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image,
+ 
+ 		if task.required() {
+ 			j.totals.clipPreviews++
+-			j.totals.tasks++
+-			queue <- task
++			j.enqueue(queue, task, kindN{kindClipPreviews, 1})
+ 		}
+ 	}
+ 
+@@ -645,8 +709,7 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image,
+ 
+ 				if task.required() {
+ 					j.totals.imagePhashes++
+-					j.totals.tasks++
+-					queue <- task
++					j.enqueue(queue, task, kindN{kindImagePhashes, 1})
+ 				}
+ 			}
+ 		}
+diff --git a/internal/manager/task_generate_test.go b/internal/manager/task_generate_test.go
+index e04183bf1..f7a6bef31 100644
+--- a/internal/manager/task_generate_test.go
++++ b/internal/manager/task_generate_test.go
+@@ -67,7 +67,12 @@ func TestGenerateJobQueuesTaskPerOption(t *testing.T) {
+ 
+ 			// the marker count ignores these flags, so check they reach the task
+ 			close(queue)
+-			for task := range queue {
++			for queued := range queue {
++				c, ok := queued.(countedTask)
++				if !assert.True(t, ok, "queued tasks carry their counts") {
++					continue
++				}
++				task := c.Task
+ 				if m, ok := task.(*GenerateMarkersTask); ok {
+ 					assert.Equal(t, tt.input.Markers, m.VideoPreview, "marker VideoPreview")
+ 					assert.Equal(t, tt.input.MarkerImagePreviews, m.ImagePreview, "marker ImagePreview")
+@@ -77,3 +82,39 @@ func TestGenerateJobQueuesTaskPerOption(t *testing.T) {
+ 		})
+ 	}
+ }
++
++// Each queued task carries the items it makes, by kind, for the counts line.
++func TestGenerateJobQueuedTasksCarryKinds(t *testing.T) {
++	config.InitializeEmpty()
++
++	const sceneID = 1
++	videoFile := &models.VideoFile{BaseFile: &models.BaseFile{ID: 1}, Width: 1920, Height: 1080}
++	scene := &models.Scene{ID: sceneID, Path: "scene.mp4", Files: models.NewRelatedVideoFiles([]*models.VideoFile{videoFile})}
++
++	db := mocks.NewDatabase()
++	db.SceneMarker.On("FindBySceneID", mock.Anything, sceneID).Return([]*models.SceneMarker{{ID: 1, SceneID: sceneID}, {ID: 2, SceneID: sceneID}}, nil)
++	in := GenerateMetadataInput{Covers: true, Previews: true, ImagePreviews: true, Markers: true}
++	j := &GenerateJob{repository: db.Repository(), input: in, overwrite: true}
++	queue := make(chan Task, 10)
++	j.queueSceneJobs(context.Background(), nil, scene, queue)
++	close(queue)
++
++	got := map[string]int{}
++	for queued := range queue {
++		for _, k := range queued.(countedTask).kinds {
++			got[k.kind] += k.n
++		}
++	}
++	assert.Equal(t, map[string]int{kindCovers: 1, kindPreviews: 1, kindImagePreviews: 1, kindMarkers: 2}, got,
++		"a markers task counts each marker; a preview task counts its video and image preview")
++}
++
++func TestGenerateJobSelectedKinds(t *testing.T) {
++	j := &GenerateJob{input: GenerateMetadataInput{ImageThumbnails: true, Covers: true, MarkerScreenshots: true, Phashes: true}}
++	assert.Equal(t, []string{kindCovers, kindMarkers, kindPhashes, kindImageThumbnails}, j.selectedKinds(), "log line order")
++
++	j = &GenerateJob{input: GenerateMetadataInput{MarkerIDs: []string{"3"}}}
++	assert.Equal(t, []string{kindMarkers}, j.selectedKinds(), "marker IDs alone queue markers")
++
++	assert.Empty(t, (&GenerateJob{}).selectedKinds())
++}
+diff --git a/pkg/job/job.go b/pkg/job/job.go
+index 94d5fe2f5..934487d74 100644
+--- a/pkg/job/job.go
++++ b/pkg/job/job.go
+@@ -61,6 +61,10 @@ type Job struct {
+ 	AddTime   time.Time
+ 	Error     *string
+ 
++	// counts: the per-kind counts line (Progress.Kinds), kept as the job's
++	// details once it is done; "" when the job counts no kinds.
++	counts string
++
+ 	outerCtx   context.Context
+ 	exec       JobExec
+ 	cancelFunc context.CancelFunc
+diff --git a/pkg/job/manager.go b/pkg/job/manager.go
+index 5c29e9b0a..cc232d2d0 100644
+--- a/pkg/job/manager.go
++++ b/pkg/job/manager.go
+@@ -246,6 +246,10 @@ func (m *Manager) removeJob(job *Job) {
+ 	// while the job remains in the graveyard for status reporting
+ 	job.exec = nil
+ 	job.Details = nil
++	if job.counts != "" {
++		// the per-kind counts stay readable once the job is done
++		job.Details = []string{job.counts}
++	}
+ 
+ 	m.queue = append(m.queue[:index], m.queue[index+1:]...)
+ 
+@@ -402,12 +406,13 @@ func (u *updater) notifyUpdate() {
+ 	u.updateTimer = nil
+ }
+ 
+-func (u *updater) updateProgress(progress float64, details []string) {
++func (u *updater) updateProgress(progress float64, details []string, counts string) {
+ 	u.m.mutex.Lock()
+ 	defer u.m.mutex.Unlock()
+ 
+ 	u.job.Progress = progress
+ 	u.job.Details = details
++	u.job.counts = counts
+ 
+ 	if time.Since(u.lastUpdate) < u.m.updateThrottleLimit {
+ 		if u.updateTimer == nil {
+diff --git a/pkg/job/progress.go b/pkg/job/progress.go
+index 51216331d..20ed371fa 100644
+--- a/pkg/job/progress.go
++++ b/pkg/job/progress.go
+@@ -1,6 +1,10 @@
+ package job
+ 
+-import "sync"
++import (
++	"fmt"
++	"strings"
++	"sync"
++)
+ 
+ // ProgressIndefinite is the special percent value to indicate that the
+ // percent progress is not known.
+@@ -14,6 +18,7 @@ type Progress struct {
+ 	total        int
+ 	percent      float64
+ 	currentTasks []*task
++	kinds        []*kindCount
+ 
+ 	mutex   sync.Mutex
+ 	updater *updater
+@@ -23,13 +28,83 @@ type task struct {
+ 	description string
+ }
+ 
++// kindCount: how many items of one kind a job has queued and finished.
++type kindCount struct {
++	kind  string
++	total int
++	done  int
++}
++
+ func (p *Progress) updated() {
+ 	var details []string
++	counts := p.countsLine()
++	if counts != "" {
++		details = append(details, counts)
++	}
+ 	for _, t := range p.currentTasks {
+ 		details = append(details, t.description)
+ 	}
+ 
+-	p.updater.updateProgress(p.percent, details)
++	p.updater.updateProgress(p.percent, details, counts)
++}
++
++// countsLine: "covers 120/345 · sprites 900/2428" for the kinds with a total,
++// in the order they were first named; "" when there are none.
++func (p *Progress) countsLine() string {
++	var parts []string
++	for _, k := range p.kinds {
++		if k.total > 0 {
++			parts = append(parts, fmt.Sprintf("%s %d/%d", k.kind, k.done, k.total))
++		}
++	}
++	return strings.Join(parts, " · ")
++}
++
++// kind returns the count of kind, adding it (in naming order) when new.
++// Assumes the lock is held.
++func (p *Progress) kind(kind string) *kindCount {
++	for _, k := range p.kinds {
++		if k.kind == kind {
++			return k
++		}
++	}
++	k := &kindCount{kind: kind}
++	p.kinds = append(p.kinds, k)
++	return k
++}
++
++// Kinds names the kinds of item a job counts, fixing their order in the counts
++// line (the first details line). A kind shows once it has a total.
++func (p *Progress) Kinds(kinds ...string) {
++	p.mutex.Lock()
++	defer p.mutex.Unlock()
++
++	for _, k := range kinds {
++		p.kind(k)
++	}
++}
++
++// AddKindTotal adds n queued items of kind to the counts line. It does not
++// change the job's total, which stays in work units (SetTotal, AddTotal).
++func (p *Progress) AddKindTotal(kind string, n int) {
++	p.mutex.Lock()
++	defer p.mutex.Unlock()
++
++	p.kind(kind).total += n
++	p.updated()
++}
++
++// AddKindDone counts n finished items of kind, never above its total.
++func (p *Progress) AddKindDone(kind string, n int) {
++	p.mutex.Lock()
++	defer p.mutex.Unlock()
++
++	k := p.kind(kind)
++	k.done += n
++	if k.done > k.total {
++		k.done = k.total
++	}
++	p.updated()
+ }
+ 
+ // Indefinite sets the progress to an indefinite amount.
+diff --git a/pkg/job/progress_counts_test.go b/pkg/job/progress_counts_test.go
+new file mode 100644
+index 000000000..00bb721e9
+--- /dev/null
++++ b/pkg/job/progress_counts_test.go
+@@ -0,0 +1,80 @@
++package job
++
++import (
++	"context"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++)
++
++func TestProgressCountsLine(t *testing.T) {
++	m := NewManager()
++	j := &Job{}
++	p := createProgress(m, j)
++
++	p.Kinds("covers", "sprites", "markers")
++	assert.Empty(t, p.countsLine(), "no kind has a total yet")
++
++	p.AddKindTotal("sprites", 2)
++	p.AddKindTotal("covers", 3)
++	p.AddKindDone("covers", 1)
++	assert.Equal(t, "covers 1/3 · sprites 0/2", p.countsLine(), "named order, kinds without a total left out")
++	assert.Equal(t, []string{"covers 1/3 · sprites 0/2"}, j.Details, "the counts are the first details line")
++	assert.Equal(t, "covers 1/3 · sprites 0/2", j.counts)
++
++	p.AddKindDone("sprites", 5)
++	assert.Equal(t, "covers 1/3 · sprites 2/2", p.countsLine(), "done never passes the total")
++
++	p.AddKindTotal("phashes", 1)
++	assert.Equal(t, "covers 1/3 · sprites 2/2 · phashes 0/1", p.countsLine(), "an unnamed kind goes last")
++	assert.Equal(t, 10, p.processed, "kind counts leave the work units alone")
++}
++
++func TestProgressCountsLineLeadsTheTasks(t *testing.T) {
++	m := NewManager()
++	j := &Job{}
++	p := createProgress(m, j)
++
++	p.AddKindTotal("covers", 1)
++	t1 := &task{description: "cover of a.mp4"}
++	p.addTask(t1)
++	assert.Equal(t, []string{"covers 0/1", "cover of a.mp4"}, j.Details)
++	p.removeTask(t1)
++	assert.Equal(t, []string{"covers 0/1"}, j.Details)
++}
++
++func TestProgressWithoutKindsHasNoCountsLine(t *testing.T) {
++	m := NewManager()
++	j := &Job{}
++	p := createProgress(m, j)
++
++	p.addTask(&task{description: "x"})
++	assert.Equal(t, []string{"x"}, j.Details)
++	assert.Empty(t, j.counts)
++}
++
++// A finished job keeps its counts line as its details; other details go.
++func TestFinishedJobKeepsCountsLine(t *testing.T) {
++	m := NewManager()
++	defer m.Stop()
++
++	release := make(chan struct{})
++	id := m.Add(context.Background(), "counted", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		p.AddKindTotal("covers", 1)
++		p.ExecuteTask("cover of a.mp4", func() { p.AddKindDone("covers", 1) })
++		<-release
++		return nil
++	}))
++	plain := m.Add(context.Background(), "plain", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		p.ExecuteTask("x", func() {})
++		return nil
++	}))
++	close(release)
++
++	assert.Eventually(t, func() bool {
++		return m.GetJob(plain) != nil && m.GetJob(plain).Status == StatusFinished
++	}, 5*time.Second, 10*time.Millisecond)
++	assert.Equal(t, []string{"covers 1/1"}, m.GetJob(id).Details)
++	assert.Nil(t, m.GetJob(plain).Details)
++}

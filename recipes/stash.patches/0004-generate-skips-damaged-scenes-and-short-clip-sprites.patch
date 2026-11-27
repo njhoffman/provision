@@ -1,0 +1,201 @@
+Generate skips scenes tagged Damaged, and sprites of short clips stop failing.
+
+Generate retried every scene still missing a sprite, phash or preview, so
+files that cannot produce one failed on every run with the same errors (69
+files on two or more days, 2026-11-25). Two kinds:
+
+- Damaged files (truncated or corrupt downloads, File Quality tags them
+  Damaged): queueSceneJobs now leaves out scenes with the tag Damaged, and
+  the job logs how many it skipped. No such tag: nothing changes.
+- 5-10 s clips whose video stream starts a few frames in: the last sprite
+  screenshot was taken at the last frame's time, where input seeking gives no
+  frame (a clip starting at 0.067 s gave frames up to 5.03 s of 5.13 s).
+  Sprite times now stay 4 frames before the end, and a screenshot that fails
+  in a clip's last second is retried up to 1 s earlier.
+
+Not reported upstream yet. Delete this file once develop has both.
+
+diff --git i/internal/manager/generator_sprite.go w/internal/manager/generator_sprite.go
+index dc56fde88..be313ea96 100644
+--- i/internal/manager/generator_sprite.go
++++ w/internal/manager/generator_sprite.go
+@@ -149,6 +149,33 @@ func NewSpriteGenerator(videoFile ffmpeg.VideoFile, videoChecksum string, imageO
+ 	}, nil
+ }
+ 
++const (
++	// spriteEndFrames: sprite screenshots stay this many frames before the
++	// stream's end. Input seeking to the last frame's time gives no frame when
++	// the stream starts a few frames in (a 5 s clip starting at 0.067 s gave
++	// frames up to 5.03 s of 5.13 s), and the sprite then failed every Generate.
++	spriteEndFrames = 4
++	spriteBackStep  = 0.25
++	spriteBackMax   = 1.0
++)
++
++// clampSpriteTime keeps a screenshot time at least spriteEndFrames frames
++// before the end of a stream of the given duration and frame rate (30 fps
++// when unknown), and not below 0.
++func clampSpriteTime(t, duration, frameRate float64) float64 {
++	if frameRate <= 0 {
++		frameRate = 30
++	}
++	last := duration - spriteEndFrames/frameRate
++	if t > last {
++		t = last
++	}
++	if t < 0 {
++		t = 0
++	}
++	return t
++}
++
+ func calculateSpriteInterval(videoFile ffmpeg.VideoFile, config SpriteGeneratorConfig) float64 {
+ 	// If a custom sprite interval is provided, start with that
+ 	spriteInterval := config.SpriteInterval
+@@ -207,9 +234,15 @@ func (g *SpriteGenerator) generateSpriteImage() error {
+ 		// generate `ChunkCount` thumbnails
+ 		stepSize := g.Info.VideoFile.VideoStreamDuration / float64(g.Info.ChunkCount)
+ 
++		duration := g.Info.VideoFile.VideoStreamDuration
+ 		for i := 0; i < g.Info.ChunkCount; i++ {
+-			time := float64(i) * stepSize
++			time := clampSpriteTime(float64(i)*stepSize, duration, g.Info.VideoFile.FrameRate)
+ 			img, err := g.g.SpriteScreenshot(context.TODO(), g.Info.VideoFile.Path, time, g.Config.SpriteSize, isPortrait)
++			// The last frames of a short clip may not decode at their timestamps
++			// (a stream starting a few frames in): step back, at most a second.
++			for back := spriteBackStep; err != nil && time > duration-spriteBackMax && back <= spriteBackMax && time-back >= 0; back += spriteBackStep {
++				img, err = g.g.SpriteScreenshot(context.TODO(), g.Info.VideoFile.Path, time-back, g.Config.SpriteSize, isPortrait)
++			}
+ 			if err != nil {
+ 				return err
+ 			}
+diff --git i/internal/manager/generator_sprite_clamp_test.go w/internal/manager/generator_sprite_clamp_test.go
+new file mode 100644
+index 000000000..bfad82b31
+--- /dev/null
++++ w/internal/manager/generator_sprite_clamp_test.go
+@@ -0,0 +1,30 @@
++package manager
++
++import "testing"
++
++func TestClampSpriteTime(t *testing.T) {
++	cases := []struct {
++		name                    string
++		t, duration, rate, want float64
++	}{
++		{"well inside", 2.0, 5.13, 30, 2.0},
++		{"last chunk of a short clip", 5.0667, 5.13, 30, 5.13 - 4.0/30},
++		{"unknown frame rate uses 30", 9.99, 10, 0, 10 - 4.0/30},
++		{"clip shorter than four frames", 0.05, 0.1, 30, 0},
++		{"start stays at zero", 0, 600, 25, 0},
++	}
++	for _, c := range cases {
++		if got := clampSpriteTime(c.t, c.duration, c.rate); got < c.want-1e-9 || got > c.want+1e-9 {
++			t.Errorf("%s: clampSpriteTime(%v, %v, %v) = %v, want %v", c.name, c.t, c.duration, c.rate, got, c.want)
++		}
++	}
++}
++
++func TestHasTagID(t *testing.T) {
++	if !hasTagID([]int{4, 2256, 10}, 2256) {
++		t.Error("2256 is in the list")
++	}
++	if hasTagID([]int{4, 10}, 2256) || hasTagID(nil, 2256) {
++		t.Error("2256 is not in the list")
++	}
++}
+diff --git i/internal/manager/task_generate.go w/internal/manager/task_generate.go
+index 0ad9bcd9f..520e591c6 100644
+--- i/internal/manager/task_generate.go
++++ w/internal/manager/task_generate.go
+@@ -70,8 +70,17 @@ type GenerateJob struct {
+ 	fileNamingAlgo models.HashAlgorithm
+ 
+ 	totals totalsGenerate
++
++	// skipTagID: scenes with this tag (skipTagName) are left out; 0: none.
++	skipTagID int
+ }
+ 
++// skipTagName: Generate leaves scenes with this tag alone. File Quality tags a
++// scene Damaged when its file cannot be decoded (truncated or corrupt
++// downloads), and every Generate otherwise retried them and logged the same
++// errors each run.
++const skipTagName = "Damaged"
++
+ type totalsGenerate struct {
+ 	covers                   int64
+ 	sprites                  int64
+@@ -85,6 +94,8 @@ type totalsGenerate struct {
+ 	clipPreviews             int64
+ 	imageThumbnails          int64
+ 
++	skippedDamaged int
++
+ 	tasks int
+ }
+ 
+@@ -135,6 +146,11 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+ 		r := j.repository
+ 		if err := r.WithReadTxn(ctx, func(ctx context.Context) error {
+ 			qb := r.Scene
++			if t, err := r.Tag.FindByName(ctx, skipTagName, true); err != nil {
++				logger.Warnf("[generator] could not look up the %s tag, generating every scene: %v", skipTagName, err)
++			} else if t != nil {
++				j.skipTagID = t.ID
++			}
+ 			if len(j.input.SceneIDs) == 0 &&
+ 				len(j.input.MarkerIDs) == 0 &&
+ 				len(j.input.ImageIDs) == 0 &&
+@@ -204,6 +220,9 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+ 		}
+ 
+ 		totals := j.totals
++		if totals.skippedDamaged > 0 {
++			logger.Infof("Generate: skipping %d scene(s) tagged %s", totals.skippedDamaged, skipTagName)
++		}
+ 		logMsg := "Generating"
+ 		if j.input.Covers {
+ 			logMsg += fmt.Sprintf(" %d covers", totals.covers)
+@@ -337,6 +356,27 @@ func (j *GenerateJob) queueScenesTasks(ctx context.Context, g *generate.Generato
+ 	}
+ }
+ 
++// skipped: whether scene has the skip tag (and is left out of this job).
++func (j *GenerateJob) skipped(ctx context.Context, scene *models.Scene) bool {
++	if j.skipTagID == 0 {
++		return false
++	}
++	if err := scene.LoadTagIDs(ctx, j.repository.Scene); err != nil {
++		logger.Warnf("[generator] could not load the tags of scene %d: %v", scene.ID, err)
++		return false
++	}
++	return hasTagID(scene.TagIDs.List(), j.skipTagID)
++}
++
++func hasTagID(ids []int, id int) bool {
++	for _, v := range ids {
++		if v == id {
++			return true
++		}
++	}
++	return false
++}
++
+ func (j *GenerateJob) queueImagesTasks(ctx context.Context, g *generate.Generator, paths []string, queue chan<- Task) {
+ 	const batchSize = 1000
+ 
+@@ -415,6 +455,11 @@ func getGeneratePreviewOptions(optionsInput GeneratePreviewOptionsInput) generat
+ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator, scene *models.Scene, queue chan<- Task) {
+ 	r := j.repository
+ 
++	if j.skipped(ctx, scene) {
++		j.totals.skippedDamaged++
++		return
++	}
++
+ 	if j.input.Covers {
+ 		task := &GenerateCoverTask{
+ 			repository: r,

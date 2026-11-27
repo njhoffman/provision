@@ -1,0 +1,39 @@
+# Repos cloned by `deploy --with repos`, one per line: owner/repo [branch] [install]
+# (github.com assumed; use host/owner/repo for anything else). `install` runs
+# the repo's own `just install` (build, links into ~/.local/bin, user units)
+# after the first clone and whenever the clone has moved since the last one,
+# or when its optional `just install-check` fails. Clones land in
+# ghq's layout, ~/ghq/github.com/<owner>/<repo>, and ~/git/<repo> links to
+# each. An existing clone is fast-forwarded when it is on origin's default
+# branch (or the given one), clean and not ahead; otherwise left as it is.
+
+# --- main projects ---
+njhoffman/nvcat install
+njhoffman/audit install
+njhoffman/musicman install
+njhoffman/fzx install
+njhoffman/backdrop install
+njhoffman/mediacat install
+njhoffman/prettypath install
+njhoffman/notifyd install
+njhoffman/displayd
+njhoffman/ccstatusline install
+njhoffman/sleeve install
+njhoffman/hardware-bench install
+njhoffman/widget-lab
+njhoffman/cortex install
+# the Neovim plugins the config loads from ~/git/<name>, as submodules; its install
+# links each one there (an existing ~/git/<name>, like charon's working clones, stays)
+njhoffman/nvim-plugins install
+
+# --- other own projects and tools ---
+njhoffman/provision
+njhoffman/claude-ask install
+njhoffman/atlas
+njhoffman/repo-refs
+
+# --- third-party lyrics/visualizer tools (were submodules under ~/bin/lyrics) ---
+user354015/muse
+Endg4meZer0/lrcsnc
+TheWisker/Cavasik
+karmatripping/karmaviz

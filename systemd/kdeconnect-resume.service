@@ -1,0 +1,14 @@
+# Looks for paired KDE Connect devices again after each resume from suspend; see
+# scripts/kdeconnect-resume. Linked by deploy step `kdeconnect`.
+[Unit]
+Description=KDE Connect refresh after resume
+PartOf=graphical-session.target
+After=kdeconnect.service
+
+[Service]
+ExecStart=%h/.shell/scripts/kdeconnect-resume
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=xsession.target

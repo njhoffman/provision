@@ -1,0 +1,10 @@
+# Restarts kdeconnectd when it hangs (no D-Bus reply); see
+# scripts/kdeconnect-watchdog. Run by kdeconnect-watchdog.timer; linked by
+# deploy step `kdeconnect`.
+[Unit]
+Description=KDE Connect hang check
+After=kdeconnect.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.shell/scripts/kdeconnect-watchdog

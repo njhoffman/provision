@@ -1,0 +1,11 @@
+# One completion refresh; started by zsh-complete-refresh.timer. See
+# scripts/zsh-complete-refresh. Linked by deploy step `zsh-complete-refresh`.
+[Unit]
+Description=Refresh zsh completions
+
+[Service]
+Type=oneshot
+ExecStart=%h/.shell/scripts/zsh-complete-refresh
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=1h

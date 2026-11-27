@@ -1,0 +1,917 @@
+diff --git a/internal/manager/manager_tasks.go b/internal/manager/manager_tasks.go
+index 9c0df3a43..064304acd 100644
+--- a/internal/manager/manager_tasks.go
++++ b/internal/manager/manager_tasks.go
+@@ -254,6 +254,8 @@ func (s *Manager) startGenerateJob(ctx context.Context, description string) *job
+ 
+ 	s.JobManager.Start(ctx, description, job.MakeJobExec(func(ctx context.Context, progress *job.Progress) error {
+ 		const taskQueueSize = 200000
++		progress.Kinds(kindCovers, kindSprites, kindPreviews, kindImagePreviews, kindPhashes,
++			kindImageThumbnails, kindClipPreviews, kindImagePhashes)
+ 		taskQueue := job.NewTaskQueue(ctx, progress, taskQueueSize, s.generateSlots)
+ 
+ 		taskQueueChan <- taskQueue
+diff --git a/internal/manager/task_autotag.go b/internal/manager/task_autotag.go
+index e280e79f6..4cd49b8fc 100644
+--- a/internal/manager/task_autotag.go
++++ b/internal/manager/task_autotag.go
+@@ -18,11 +18,25 @@ import (
+ 	"github.com/stashapp/stash/pkg/scene"
+ )
+ 
++// Kinds in Auto Tag's counts line (job.Progress.Kinds).
++const (
++	kindPerformers = "performers"
++	kindStudios    = "studios"
++	kindTags       = "tags"
++	kindScenes     = "scenes"
++	kindImages     = "images"
++	kindGalleries  = "galleries"
++)
++
+ type autoTagJob struct {
+ 	repository models.Repository
+ 	input      AutoTagMetadataInput
+ 
+ 	cache match.Cache
++
++	// wildcardCounts: the counts queried for "*" before the run, which
++	// include those with auto-tag disabled; the listed items replace them
++	wildcardCounts struct{ performers, studios, tags int }
+ }
+ 
+ func (j *autoTagJob) Execute(ctx context.Context, progress *job.Progress) error {
+@@ -87,18 +101,21 @@ func (j *autoTagJob) autoTagSpecific(ctx context.Context, progress *job.Progress
+ 			if err != nil {
+ 				return fmt.Errorf("getting performer count: %v", err)
+ 			}
++			j.wildcardCounts.performers = performerCount
+ 		}
+ 		if studioCount == 1 && studioIds[0] == wildcard {
+ 			studioCount, err = studioQuery.Count(ctx)
+ 			if err != nil {
+ 				return fmt.Errorf("getting studio count: %v", err)
+ 			}
++			j.wildcardCounts.studios = studioCount
+ 		}
+ 		if tagCount == 1 && tagIds[0] == wildcard {
+ 			tagCount, err = tagQuery.Count(ctx)
+ 			if err != nil {
+ 				return fmt.Errorf("getting tag count: %v", err)
+ 			}
++			j.wildcardCounts.tags = tagCount
+ 		}
+ 
+ 		return nil
+@@ -111,6 +128,10 @@ func (j *autoTagJob) autoTagSpecific(ctx context.Context, progress *job.Progress
+ 
+ 	total := performerCount + studioCount + tagCount
+ 	progress.SetTotal(total)
++	progress.Kinds(kindPerformers, kindStudios, kindTags)
++	progress.AddKindTotal(kindPerformers, performerCount)
++	progress.AddKindTotal(kindStudios, studioCount)
++	progress.AddKindTotal(kindTags, tagCount)
+ 
+ 	logger.Infof("Starting auto-tag of %d performers, %d studios, %d tags", performerCount, studioCount, tagCount)
+ 
+@@ -148,6 +169,8 @@ func (j *autoTagJob) autoTagPerformers(ctx context.Context, progress *job.Progre
+ 				if err != nil {
+ 					return fmt.Errorf("querying performers: %w", err)
+ 				}
++				// the count queried ahead included those with auto-tag disabled
++				progress.AddKindTotal(kindPerformers, len(performers)-j.wildcardCounts.performers)
+ 			} else {
+ 				performerIdInt, err := strconv.Atoi(performerId)
+ 				if err != nil {
+@@ -165,6 +188,7 @@ func (j *autoTagJob) autoTagPerformers(ctx context.Context, progress *job.Progre
+ 
+ 				if performer.IgnoreAutoTag {
+ 					logger.Infof("Skipping performer %s because auto-tag is disabled", performer.Name)
++					progress.AddKindTotal(kindPerformers, -1)
+ 					return nil
+ 				}
+ 
+@@ -202,6 +226,7 @@ func (j *autoTagJob) autoTagPerformers(ctx context.Context, progress *job.Progre
+ 				}
+ 
+ 				progress.Increment()
++				progress.AddKindDone(kindPerformers, 1)
+ 			}
+ 
+ 			return nil
+@@ -244,6 +269,8 @@ func (j *autoTagJob) autoTagStudios(ctx context.Context, progress *job.Progress,
+ 				if err != nil {
+ 					return fmt.Errorf("querying studios: %v", err)
+ 				}
++				// the count queried ahead included those with auto-tag disabled
++				progress.AddKindTotal(kindStudios, len(studios)-j.wildcardCounts.studios)
+ 			} else {
+ 				studioIdInt, err := strconv.Atoi(studioId)
+ 				if err != nil {
+@@ -261,6 +288,7 @@ func (j *autoTagJob) autoTagStudios(ctx context.Context, progress *job.Progress,
+ 
+ 				if studio.IgnoreAutoTag {
+ 					logger.Infof("Skipping studio %s because auto-tag is disabled", studio.Name)
++					progress.AddKindTotal(kindStudios, -1)
+ 					return nil
+ 				}
+ 
+@@ -300,6 +328,7 @@ func (j *autoTagJob) autoTagStudios(ctx context.Context, progress *job.Progress,
+ 				}
+ 
+ 				progress.Increment()
++				progress.AddKindDone(kindStudios, 1)
+ 			}
+ 
+ 			return nil
+@@ -341,6 +370,8 @@ func (j *autoTagJob) autoTagTags(ctx context.Context, progress *job.Progress, pa
+ 				if err != nil {
+ 					return fmt.Errorf("querying tags: %v", err)
+ 				}
++				// the count queried ahead included those with auto-tag disabled
++				progress.AddKindTotal(kindTags, len(tags)-j.wildcardCounts.tags)
+ 			} else {
+ 				tagIdInt, err := strconv.Atoi(tagId)
+ 				if err != nil {
+@@ -358,6 +389,7 @@ func (j *autoTagJob) autoTagTags(ctx context.Context, progress *job.Progress, pa
+ 
+ 				if tag.IgnoreAutoTag {
+ 					logger.Infof("Skipping tag %s because auto-tag is disabled", tag.Name)
++					progress.AddKindTotal(kindTags, -1)
+ 					return nil
+ 				}
+ 
+@@ -397,6 +429,7 @@ func (j *autoTagJob) autoTagTags(ctx context.Context, progress *job.Progress, pa
+ 				}
+ 
+ 				progress.Increment()
++				progress.AddKindDone(kindTags, 1)
+ 			}
+ 
+ 			return nil
+@@ -498,7 +531,12 @@ func (t *autoTagFilesTask) makeGalleryFilter() *models.GalleryFilterType {
+ 	return ret
+ }
+ 
+-func (t *autoTagFilesTask) getCount(ctx context.Context) (int, error) {
++// fileCounts: how many scenes, images and galleries a file-based auto-tag covers.
++type fileCounts struct{ scenes, images, galleries int }
++
++func (c fileCounts) total() int { return c.scenes + c.images + c.galleries }
++
++func (t *autoTagFilesTask) getCount(ctx context.Context) (fileCounts, error) {
+ 	r := t.repository
+ 
+ 	pp := 0
+@@ -514,7 +552,7 @@ func (t *autoTagFilesTask) getCount(ctx context.Context) (int, error) {
+ 		SceneFilter: t.makeSceneFilter(),
+ 	})
+ 	if err != nil {
+-		return 0, fmt.Errorf("getting scene count: %w", err)
++		return fileCounts{}, fmt.Errorf("getting scene count: %w", err)
+ 	}
+ 
+ 	sceneCount := sceneResults.Count
+@@ -527,17 +565,17 @@ func (t *autoTagFilesTask) getCount(ctx context.Context) (int, error) {
+ 		ImageFilter: t.makeImageFilter(),
+ 	})
+ 	if err != nil {
+-		return 0, fmt.Errorf("getting image count: %w", err)
++		return fileCounts{}, fmt.Errorf("getting image count: %w", err)
+ 	}
+ 
+ 	imageCount := imageResults.Count
+ 
+ 	_, galleryCount, err := r.Gallery.Query(ctx, t.makeGalleryFilter(), findFilter)
+ 	if err != nil {
+-		return 0, fmt.Errorf("getting gallery count: %w", err)
++		return fileCounts{}, fmt.Errorf("getting gallery count: %w", err)
+ 	}
+ 
+-	return sceneCount + imageCount + galleryCount, nil
++	return fileCounts{scenes: sceneCount, images: imageCount, galleries: galleryCount}, nil
+ }
+ 
+ func (t *autoTagFilesTask) processScenes(ctx context.Context) {
+@@ -589,6 +627,7 @@ func (t *autoTagFilesTask) processScenes(ctx context.Context) {
+ 			wg.Wait()
+ 
+ 			t.progress.Increment()
++			t.progress.AddKindDone(kindScenes, 1)
+ 		}
+ 
+ 		if len(scenes) != batchSize {
+@@ -652,6 +691,7 @@ func (t *autoTagFilesTask) processImages(ctx context.Context) {
+ 			wg.Wait()
+ 
+ 			t.progress.Increment()
++			t.progress.AddKindDone(kindImages, 1)
+ 		}
+ 
+ 		if len(images) != batchSize {
+@@ -715,6 +755,7 @@ func (t *autoTagFilesTask) processGalleries(ctx context.Context) {
+ 			wg.Wait()
+ 
+ 			t.progress.Increment()
++			t.progress.AddKindDone(kindGalleries, 1)
+ 		}
+ 
+ 		if len(galleries) != batchSize {
+@@ -731,12 +772,17 @@ func (t *autoTagFilesTask) processGalleries(ctx context.Context) {
+ 
+ func (t *autoTagFilesTask) process(ctx context.Context) {
+ 	if err := t.repository.WithReadTxn(ctx, func(ctx context.Context) error {
+-		total, err := t.getCount(ctx)
++		counts, err := t.getCount(ctx)
+ 		if err != nil {
+ 			return err
+ 		}
+ 
++		total := counts.total()
+ 		t.progress.SetTotal(total)
++		t.progress.Kinds(kindScenes, kindImages, kindGalleries)
++		t.progress.AddKindTotal(kindScenes, counts.scenes)
++		t.progress.AddKindTotal(kindImages, counts.images)
++		t.progress.AddKindTotal(kindGalleries, counts.galleries)
+ 		logger.Infof("Starting auto-tag of %d files", total)
+ 
+ 		return nil
+diff --git a/internal/manager/task_counts_test.go b/internal/manager/task_counts_test.go
+new file mode 100644
+index 000000000..297c936f3
+--- /dev/null
++++ b/internal/manager/task_counts_test.go
+@@ -0,0 +1,69 @@
++package manager
++
++import (
++	"context"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/mock"
++
++	"github.com/stashapp/stash/pkg/job"
++	"github.com/stashapp/stash/pkg/models"
++	"github.com/stashapp/stash/pkg/models/mocks"
++)
++
++// countsAfter runs fn in a job and returns its counts line at the end.
++func countsAfter(t *testing.T, fn func(ctx context.Context, progress *job.Progress)) string {
++	t.Helper()
++	m := job.NewManager()
++	defer m.Stop()
++
++	var line string
++	done := make(chan struct{})
++	m.Add(context.Background(), "test", job.MakeJobExec(func(ctx context.Context, progress *job.Progress) error {
++		defer close(done)
++		fn(ctx, progress)
++		line = progress.Counts()
++		return nil
++	}))
++	select {
++	case <-done:
++	case <-time.After(10 * time.Second):
++		t.Fatal("job did not finish")
++	}
++	return line
++}
++
++// Auto Tag counts what it will tag ahead, then takes back what it skips: a
++// named performer with auto-tag off, and the tags the "*" count included but
++// the query left out (auto-tag off).
++func TestAutoTagSpecificCountsOnlyWhatItTags(t *testing.T) {
++	db := mocks.NewDatabase()
++	db.Performer.On("Find", mock.Anything, 7).Return(&models.Performer{ID: 7, Name: "p", IgnoreAutoTag: true}, nil)
++	db.Tag.On("Count", mock.Anything).Return(3, nil)
++	db.Tag.On("Query", mock.Anything, mock.Anything, mock.Anything).Return([]*models.Tag{}, 0, nil)
++
++	j := &autoTagJob{repository: db.Repository(), input: AutoTagMetadataInput{Performers: []string{"7"}, Tags: []string{"*"}}}
++	line := countsAfter(t, func(ctx context.Context, progress *job.Progress) {
++		j.autoTagSpecific(ctx, progress)
++	})
++	assert.Empty(t, line, "performers 0/1 and tags 0/3 both came down to nothing to do")
++	assert.Equal(t, 3, j.wildcardCounts.tags)
++}
++
++// Scan-time generation counts each queued item by kind; sync timing runs it
++// in the scan and counts nothing.
++func TestScanGeneratorsCountByKind(t *testing.T) {
++	ran := 0
++	line := countsAfter(t, func(ctx context.Context, progress *job.Progress) {
++		tq := job.NewTaskQueue(ctx, progress, 10, make(chan struct{}, 1))
++		g := generators{taskQueue: tq}
++		g.generate(ctx, kindSprites, "sprite", func(ctx context.Context) { ran++ }, models.GenerateTimingAsync)
++		g.generate(ctx, kindPhashes, "phash", func(ctx context.Context) { ran++ }, models.GenerateTimingSync)
++		tq.Close()
++		tq.Wait()
++	})
++	assert.Equal(t, 2, ran)
++	assert.Equal(t, "sprites 1/1", line)
++}
+diff --git a/internal/manager/task_scan.go b/internal/manager/task_scan.go
+index 834714672..f237b6dd7 100644
+--- a/internal/manager/task_scan.go
++++ b/internal/manager/task_scan.go
+@@ -43,6 +43,13 @@ type ScanJob struct {
+ 	unmatchedCaptionFiles utils.MutexField[[]string]
+ }
+ 
++// Kinds in Scan's counts line (job.Progress.Kinds).
++const (
++	kindFolders     = "folders"
++	kindFiles       = "files"
++	kindZipContents = "files in zips"
++)
++
+ func (j *ScanJob) Execute(ctx context.Context, progress *job.Progress) error {
+ 	cfg := config.GetInstance()
+ 
+@@ -65,6 +72,7 @@ func (j *ScanJob) Execute(ctx context.Context, progress *job.Progress) error {
+ 	j.scanner.FileHandlers = getScanHandlers(j.generateOptions, j.taskQueue)
+ 
+ 	logger.Infof("Starting scan of %d paths with %d parallel tasks", len(paths), nTasks)
++	progress.Kinds(kindFolders, kindFiles, kindZipContents)
+ 
+ 	j.runJob(ctx, paths, nTasks, progress)
+ 
+@@ -264,6 +272,7 @@ func (j *ScanJob) queueFileFunc(ctx context.Context, f models.FS, zipFile *file.
+ 
+ 		if info.IsDir() {
+ 			// handle folders immediately
++			progress.AddKindTotal(kindFolders, 1)
+ 			if err := j.handleFolder(ctx, *ff, progress); err != nil {
+ 				if !errors.Is(err, context.Canceled) {
+ 					logger.Errorf("error processing %q: %v", path, err)
+@@ -280,6 +289,7 @@ func (j *ScanJob) queueFileFunc(ctx context.Context, f models.FS, zipFile *file.
+ 		if zipFile != nil {
+ 			progress.ExecuteTask("Scanning "+path, func() {
+ 				// don't increment progress in zip files
++				progress.Tally(kindZipContents, 1)
+ 				if err := j.handleFile(ctx, *ff, nil); err != nil {
+ 					if !errors.Is(err, context.Canceled) {
+ 						logger.Errorf("error processing %q: %v", path, err)
+@@ -295,6 +305,7 @@ func (j *ScanJob) queueFileFunc(ctx context.Context, f models.FS, zipFile *file.
+ 		j.fileQueue <- *ff
+ 
+ 		j.count++
++		progress.AddKindTotal(kindFiles, 1)
+ 
+ 		return nil
+ 	}
+@@ -354,6 +365,7 @@ func (j *ScanJob) processQueueItem(ctx context.Context, f file.ScannedFile, prog
+ func (j *ScanJob) handleFolder(ctx context.Context, f file.ScannedFile, progress *job.Progress) error {
+ 	if progress != nil {
+ 		defer progress.Increment()
++		defer progress.AddKindDone(kindFolders, 1)
+ 	}
+ 
+ 	_, err := j.scanner.ScanFolder(ctx, f)
+@@ -367,6 +379,7 @@ func (j *ScanJob) handleFolder(ctx context.Context, f file.ScannedFile, progress
+ func (j *ScanJob) handleFile(ctx context.Context, f file.ScannedFile, progress *job.Progress) error {
+ 	if progress != nil {
+ 		defer progress.Increment()
++		defer progress.AddKindDone(kindFiles, 1)
+ 	}
+ 
+ 	r, err := j.scanner.ScanFile(ctx, f)
+@@ -751,11 +764,13 @@ type generators struct {
+ 	taskQueue *job.TaskQueue
+ }
+ 
+-func (g *generators) generate(ctx context.Context, desc string, generateFunc func(ctx context.Context), timing models.GenerateTiming) {
++// generate runs generateFunc now (sync timing) or queues it on the scan's
++// generate job, counted there as one item of kind.
++func (g *generators) generate(ctx context.Context, kind, desc string, generateFunc func(ctx context.Context), timing models.GenerateTiming) {
+ 	if timing == models.GenerateTimingSync {
+ 		generateFunc(ctx)
+ 	} else {
+-		g.taskQueue.Add(desc, generateFunc)
++		g.taskQueue.AddKind(kind, desc, generateFunc)
+ 	}
+ }
+ 
+@@ -783,7 +798,7 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
+ 			Overwrite: overwrite,
+ 		}
+ 
+-		g.generate(ctx, fmt.Sprintf("Generating thumbnail for %s", path), taskThumbnail.Start, *t.GenerateThumbnails)
++		g.generate(ctx, kindImageThumbnails, fmt.Sprintf("Generating thumbnail for %s", path), taskThumbnail.Start, *t.GenerateThumbnails)
+ 	}
+ 
+ 	// avoid adding a task if the file isn't a video file
+@@ -798,7 +813,7 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
+ 			taskPreview.Start(ctx)
+ 		}
+ 
+-		g.generate(ctx, fmt.Sprintf("Generating preview for %s", path), previewsFn, *t.GenerateClipPreviews)
++		g.generate(ctx, kindClipPreviews, fmt.Sprintf("Generating preview for %s", path), previewsFn, *t.GenerateClipPreviews)
+ 	}
+ 
+ 	if t.GenerateImagePhashes != nil {
+@@ -815,7 +830,7 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
+ 			}
+ 		}
+ 
+-		g.generate(ctx, fmt.Sprintf("Generating phash for %s", path), phashFn, *t.GenerateImagePhashes)
++		g.generate(ctx, kindImagePhashes, fmt.Sprintf("Generating phash for %s", path), phashFn, *t.GenerateImagePhashes)
+ 	}
+ 
+ 	return nil
+@@ -847,7 +862,7 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
+ 			taskSprite.Start(ctx)
+ 		}
+ 
+-		g.generate(ctx, fmt.Sprintf("Generating sprites for %s", path), spriteFn, *t.GenerateSprites)
++		g.generate(ctx, kindSprites, fmt.Sprintf("Generating sprites for %s", path), spriteFn, *t.GenerateSprites)
+ 	}
+ 
+ 	if t.GenerateVideoPhashes != nil {
+@@ -861,7 +876,7 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
+ 			taskPhash.Start(ctx)
+ 		}
+ 
+-		g.generate(ctx, fmt.Sprintf("Generating phash for %s", path), phashFn, *t.GenerateVideoPhashes)
++		g.generate(ctx, kindPhashes, fmt.Sprintf("Generating phash for %s", path), phashFn, *t.GenerateVideoPhashes)
+ 	}
+ 
+ 	if t.GeneratePreviews != nil || t.GenerateImagePreviews != nil {
+@@ -890,12 +905,12 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
+ 		}
+ 
+ 		// use value of generate previews if present, otherwise use images
+-		timing := t.GeneratePreviews
++		timing, kind := t.GeneratePreviews, kindPreviews
+ 		if timing == nil {
+-			timing = t.GenerateImagePreviews
++			timing, kind = t.GenerateImagePreviews, kindImagePreviews
+ 		}
+ 
+-		g.generate(ctx, fmt.Sprintf("Generating preview for %s", path), previewsFn, *timing)
++		g.generate(ctx, kind, fmt.Sprintf("Generating preview for %s", path), previewsFn, *timing)
+ 	}
+ 
+ 	if t.GenerateCovers != nil {
+@@ -908,7 +923,7 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
+ 			taskCover.Start(ctx)
+ 		}
+ 
+-		g.generate(ctx, fmt.Sprintf("Generating cover for %s", path), fn, *t.GenerateCovers)
++		g.generate(ctx, kindCovers, fmt.Sprintf("Generating cover for %s", path), fn, *t.GenerateCovers)
+ 	}
+ 
+ 	return nil
+diff --git a/pkg/file/counts_test.go b/pkg/file/counts_test.go
+new file mode 100644
+index 000000000..935402669
+--- /dev/null
++++ b/pkg/file/counts_test.go
+@@ -0,0 +1,82 @@
++package file
++
++import (
++	"context"
++	"testing"
++
++	"github.com/stashapp/stash/pkg/job"
++	"github.com/stashapp/stash/pkg/models"
++	"github.com/stashapp/stash/pkg/models/mocks"
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/mock"
++)
++
++// countsAfter runs fn in a job and returns its counts line at the end.
++func countsAfter(t *testing.T, fn func(ctx context.Context, progress *job.Progress)) string {
++	t.Helper()
++	var line string
++	runInJob(t, func(ctx context.Context, progress *job.Progress) {
++		fn(ctx, progress)
++		line = progress.Counts()
++	})
++	return line
++}
++
++func (f *verifyFixture) counts(t *testing.T, options VerifyOptions) string {
++	v := &Verifier{
++		FS:         verifyTestFS{present: map[string]bool{f.present.Path: true, f.folder.Path: true}},
++		Repository: NewRepository(f.db.Repository()),
++	}
++	options.PathFilter = acceptAllPathFilter{}
++	return countsAfter(t, func(ctx context.Context, progress *job.Progress) {
++		v.Verify(ctx, options, progress)
++	})
++}
++
++func TestVerifyCounts(t *testing.T) {
++	f := newVerifyFixture()
++	f.db.File.On("SetMissing", mock.Anything, f.missing.ID, mock.Anything).Return(nil).Once()
++
++	assert.Equal(t, "folders 1/1 · files 3/3 · found missing 1", f.counts(t, VerifyOptions{}),
++		"the already missing file is checked but not found again")
++}
++
++func TestVerifyCountsPurged(t *testing.T) {
++	f := newVerifyFixture()
++	f.db.File.On("Destroy", mock.Anything, f.missing.ID).Return(nil).Once()
++
++	assert.Equal(t, "folders 1/1 · files 3/3 · found missing 1 · purged 1/1", f.counts(t, VerifyOptions{PurgeMissing: true}))
++}
++
++// The counts include zip contents, which are not listed unless checked: the
++// totals come down to what was checked.
++func TestVerifyCountsLeaveOutUncheckedZipContents(t *testing.T) {
++	f := newVerifyFixture()
++	f.db.File.ExpectedCalls = nil
++	f.db.Folder.ExpectedCalls = nil
++	f.db.File.On("CountAllInPaths", mock.Anything, mock.Anything).Return(7, nil)
++	f.db.Folder.On("CountAllInPaths", mock.Anything, mock.Anything).Return(2, nil)
++	f.db.Folder.On("FindAllInPaths", mock.Anything, mock.Anything, false, purgeBatchSize, 0).
++		Return([]*models.Folder{f.folder}, nil).Once()
++	f.db.File.On("FindAllInPaths", mock.Anything, mock.Anything, false, purgeBatchSize, 0).
++		Return([]models.File{f.present}, nil).Once()
++
++	assert.Equal(t, "folders 1/1 · files 1/1", f.counts(t, VerifyOptions{IgnoreZipFileContents: true}))
++}
++
++func TestPurgeMissingCounts(t *testing.T) {
++	file := &models.BaseFile{ID: 1, Path: "/stash/missing.mp4"}
++	folder := &models.Folder{ID: 2, Path: "/stash/missing"}
++
++	db := mocks.NewDatabase()
++	expectMissingCounts(db, 1, 1)
++	db.File.On("FindMissingInPaths", mock.Anything, mock.Anything, mock.Anything, purgeBatchSize, 0).Return([]models.File{file}, nil).Once()
++	db.File.On("FindMissingInPaths", mock.Anything, mock.Anything, mock.Anything, purgeBatchSize, 1).Return([]models.File{}, nil).Maybe()
++	db.Folder.On("FindMissingInPaths", mock.Anything, mock.Anything, mock.Anything, purgeBatchSize, 0).Return([]*models.Folder{folder}, nil).Once()
++
++	p := &MissingPurger{Repository: NewRepository(db.Repository()), PurgeHandlers: []PurgeHandler{failingPurgeHandler{}}}
++	line := countsAfter(t, func(ctx context.Context, progress *job.Progress) {
++		p.PurgeMissing(ctx, PurgeMissingOptions{}, progress)
++	})
++	assert.Equal(t, "files 1/1 · folders 1/1 · failed to purge 2", line)
++}
+diff --git a/pkg/file/purge_missing.go b/pkg/file/purge_missing.go
+index 0347cca72..8023ae3ca 100644
+--- a/pkg/file/purge_missing.go
++++ b/pkg/file/purge_missing.go
+@@ -78,6 +78,9 @@ func (j *purgeMissingJob) execute(ctx context.Context) error {
+ 
+ 	progress.AddTotal(fileCount + folderCount)
+ 	progress.Definite()
++	progress.Kinds(kindFiles, kindFolders, kindPurgeFailures)
++	progress.AddKindTotal(kindFiles, fileCount)
++	progress.AddKindTotal(kindFolders, folderCount)
+ 
+ 	if err := j.purgeMissingFiles(ctx); err != nil {
+ 		return err
+@@ -103,8 +106,10 @@ func (j *purgeMissingJob) purgeMissingFiles(ctx context.Context) error {
+ 		for _, f := range files {
+ 			if !j.purge("file", f.Base().Path, func() bool { return j.deleteFile(ctx, f.Base().ID, f.Base().Path) }) {
+ 				failed++
++				j.progress.Tally(kindPurgeFailures, 1)
+ 			}
+ 			j.progress.Increment()
++			j.progress.AddKindDone(kindFiles, 1)
+ 		}
+ 		return j.nextOffset(failed), nil
+ 	})
+@@ -123,8 +128,10 @@ func (j *purgeMissingJob) purgeMissingFolders(ctx context.Context) error {
+ 		for _, f := range folders {
+ 			if !j.purge("folder", f.Path, func() bool { return j.deleteFolder(ctx, f.ID, f.Path) }) {
+ 				failed++
++				j.progress.Tally(kindPurgeFailures, 1)
+ 			}
+ 			j.progress.Increment()
++			j.progress.AddKindDone(kindFolders, 1)
+ 		}
+ 		return j.nextOffset(failed), nil
+ 	})
+diff --git a/pkg/file/verify.go b/pkg/file/verify.go
+index bd0864a27..ed7d1f72b 100644
+--- a/pkg/file/verify.go
++++ b/pkg/file/verify.go
+@@ -37,6 +37,9 @@ type verifyJob struct {
+ 
+ 	missingFileHandler   missingFileFn
+ 	missingFolderHandler missingFolderFn
++
++	// seenFiles, seenFolders: how many were listed, for the counts line
++	seenFiles, seenFolders int
+ }
+ 
+ // VerifyOptions provides options for verifying files.
+@@ -122,8 +125,18 @@ func (s *deleteSet) len() int {
+ 	return len(s.orderedList)
+ }
+ 
++// Kinds in the verify and purge counts lines (job.Progress.Kinds).
++const (
++	kindFolders       = "folders"
++	kindFiles         = "files"
++	kindFoundMissing  = "found missing"
++	kindPurged        = "purged"
++	kindPurgeFailures = "failed to purge"
++)
++
+ func (j *verifyJob) init() {
+ 	j.toDelete = newDeleteSet()
++	defer j.tallyMissing()
+ 
+ 	switch {
+ 	case j.options.DryRun:
+@@ -138,6 +151,25 @@ func (j *verifyJob) init() {
+ 	}
+ }
+ 
++// tallyMissing wraps the missing handlers to count what is found missing.
++func (j *verifyJob) tallyMissing() {
++	file, folder := j.missingFileHandler, j.missingFolderHandler
++	j.missingFileHandler = func(ctx context.Context, f models.File) (bool, error) {
++		processed, err := file(ctx, f)
++		if err == nil {
++			j.progress.Tally(kindFoundMissing, 1)
++		}
++		return processed, err
++	}
++	j.missingFolderHandler = func(ctx context.Context, f *models.Folder) (bool, error) {
++		processed, err := folder(ctx, f)
++		if err == nil {
++			j.progress.Tally(kindFoundMissing, 1)
++		}
++		return processed, err
++	}
++}
++
+ func (j *verifyJob) noopMissingFile(ctx context.Context, f models.File) (processed bool, err error) {
+ 	return true, nil
+ }
+@@ -203,20 +235,27 @@ func (j *verifyJob) execute(ctx context.Context) error {
+ 
+ 	progress.AddTotal(fileCount + folderCount)
+ 	progress.Definite()
++	progress.Kinds(kindFolders, kindFiles, kindFoundMissing, kindPurged)
++	progress.AddKindTotal(kindFolders, folderCount)
++	progress.AddKindTotal(kindFiles, fileCount)
+ 
+ 	if err := j.assessFolders(ctx); err != nil {
+ 		return err
+ 	}
++	// the counts include zip contents, which are listed only when checked
++	progress.AddKindTotal(kindFolders, j.seenFolders-folderCount)
+ 
+ 	if err := j.assessFiles(ctx); err != nil {
+ 		return err
+ 	}
++	progress.AddKindTotal(kindFiles, j.seenFiles-fileCount)
+ 
+ 	if j.options.DryRun || !j.options.PurgeMissing {
+ 		// nothing further to do
+ 		return nil
+ 	}
+ 
++	progress.AddKindTotal(kindPurged, j.toDelete.len())
+ 	progress.ExecuteTask(fmt.Sprintf("Purging %d files and folders", j.toDelete.len()), func() {
+ 		for _, ff := range j.toDelete.orderedList {
+ 			if job.IsCancelled(ctx) {
+@@ -231,6 +270,7 @@ func (j *verifyJob) execute(ctx context.Context) error {
+ 			}
+ 
+ 			progress.Increment()
++			progress.AddKindDone(kindPurged, 1)
+ 		}
+ 	})
+ 
+@@ -252,6 +292,8 @@ func (j *verifyJob) assessFiles(ctx context.Context) error {
+ 		for _, f := range files {
+ 			path := f.Base().Path
+ 			fileID := f.Base().ID
++			j.seenFiles++
++			progress.AddKindDone(kindFiles, 1)
+ 
+ 			// short-cut, don't assess if already missing
+ 			if f.Base().MissingSince != nil {
+@@ -358,6 +400,8 @@ func (j *verifyJob) assessFolders(ctx context.Context) error {
+ 		for _, f := range folders {
+ 			path := f.Path
+ 			folderID := f.ID
++			j.seenFolders++
++			progress.AddKindDone(kindFolders, 1)
+ 
+ 			// don't assess if already missing
+ 			if f.MissingSince != nil {
+diff --git a/pkg/job/progress.go b/pkg/job/progress.go
+index 20ed371fa..fa0b8ddbe 100644
+--- a/pkg/job/progress.go
++++ b/pkg/job/progress.go
+@@ -33,6 +33,8 @@ type kindCount struct {
+ 	kind  string
+ 	total int
+ 	done  int
++	// tally: a count with no total (Tally), shown as "missing 12"
++	tally bool
+ }
+ 
+ func (p *Progress) updated() {
+@@ -53,13 +55,27 @@ func (p *Progress) updated() {
+ func (p *Progress) countsLine() string {
+ 	var parts []string
+ 	for _, k := range p.kinds {
+-		if k.total > 0 {
++		switch {
++		case k.tally && k.done > 0:
++			parts = append(parts, fmt.Sprintf("%s %d", k.kind, k.done))
++		case !k.tally && k.total > 0:
+ 			parts = append(parts, fmt.Sprintf("%s %d/%d", k.kind, k.done, k.total))
+ 		}
+ 	}
+ 	return strings.Join(parts, " · ")
+ }
+ 
++// Counts returns the counts line ("" when no kind has a count).
++func (p *Progress) Counts() string {
++	if p == nil {
++		return ""
++	}
++	p.mutex.Lock()
++	defer p.mutex.Unlock()
++
++	return p.countsLine()
++}
++
+ // kind returns the count of kind, adding it (in naming order) when new.
+ // Assumes the lock is held.
+ func (p *Progress) kind(kind string) *kindCount {
+@@ -76,6 +92,9 @@ func (p *Progress) kind(kind string) *kindCount {
+ // Kinds names the kinds of item a job counts, fixing their order in the counts
+ // line (the first details line). A kind shows once it has a total.
+ func (p *Progress) Kinds(kinds ...string) {
++	if p == nil {
++		return // a scan inside a zip runs without progress
++	}
+ 	p.mutex.Lock()
+ 	defer p.mutex.Unlock()
+ 
+@@ -84,18 +103,48 @@ func (p *Progress) Kinds(kinds ...string) {
+ 	}
+ }
+ 
+-// AddKindTotal adds n queued items of kind to the counts line. It does not
+-// change the job's total, which stays in work units (SetTotal, AddTotal).
++// AddKindTotal adds n queued items of kind to the counts line; a negative n
++// takes back items counted ahead that will not be done (a total from a count
++// query that included skipped items). It does not change the job's total,
++// which stays in work units (SetTotal, AddTotal).
+ func (p *Progress) AddKindTotal(kind string, n int) {
++	if p == nil {
++		return // a scan inside a zip runs without progress
++	}
+ 	p.mutex.Lock()
+ 	defer p.mutex.Unlock()
+ 
+-	p.kind(kind).total += n
++	k := p.kind(kind)
++	k.total += n
++	if k.total < 0 {
++		k.total = 0
++	}
++	if k.done > k.total {
++		k.done = k.total
++	}
++	p.updated()
++}
++
++// Tally counts n items of kind that have no total (files found missing, say),
++// shown as "missing 12" once there is one.
++func (p *Progress) Tally(kind string, n int) {
++	if p == nil {
++		return // a scan inside a zip runs without progress
++	}
++	p.mutex.Lock()
++	defer p.mutex.Unlock()
++
++	k := p.kind(kind)
++	k.tally = true
++	k.done += n
+ 	p.updated()
+ }
+ 
+ // AddKindDone counts n finished items of kind, never above its total.
+ func (p *Progress) AddKindDone(kind string, n int) {
++	if p == nil {
++		return // a scan inside a zip runs without progress
++	}
+ 	p.mutex.Lock()
+ 	defer p.mutex.Unlock()
+ 
+diff --git a/pkg/job/progress_counts_test.go b/pkg/job/progress_counts_test.go
+index 00bb721e9..cfbce112c 100644
+--- a/pkg/job/progress_counts_test.go
++++ b/pkg/job/progress_counts_test.go
+@@ -78,3 +78,62 @@ func TestFinishedJobKeepsCountsLine(t *testing.T) {
+ 	assert.Equal(t, []string{"covers 1/1"}, m.GetJob(id).Details)
+ 	assert.Nil(t, m.GetJob(plain).Details)
+ }
++
++func TestProgressTallyAndLoweredTotals(t *testing.T) {
++	m := NewManager()
++	j := &Job{}
++	p := createProgress(m, j)
++
++	p.Kinds("files", "missing")
++	p.Tally("missing", 0)
++	p.AddKindTotal("files", 5)
++	assert.Equal(t, "files 0/5", p.Counts(), "a tally shows once it counts something")
++
++	p.Tally("missing", 2)
++	p.AddKindDone("files", 4)
++	assert.Equal(t, "files 4/5 · missing 2", p.Counts())
++
++	p.AddKindTotal("files", -2)
++	assert.Equal(t, "files 3/3 · missing 2", p.Counts(), "a lowered total takes done down with it")
++	p.AddKindTotal("files", -10)
++	assert.Equal(t, "missing 2", p.Counts(), "a total never goes below zero")
++}
++
++func TestNilProgressCountsNothing(t *testing.T) {
++	var p *Progress
++	assert.NotPanics(t, func() {
++		p.Kinds("a")
++		p.AddKindTotal("a", 1)
++		p.AddKindDone("a", 1)
++		p.Tally("b", 1)
++	})
++	assert.Empty(t, p.Counts())
++}
++
++func TestTaskQueueCountsKinds(t *testing.T) {
++	m := NewManager()
++	defer m.Stop()
++
++	var line string
++	done := make(chan struct{})
++	m.Add(context.Background(), "queue", MakeJobExec(func(ctx context.Context, p *Progress) error {
++		defer close(done)
++		p.Kinds("covers", "sprites")
++		tq := NewTaskQueue(ctx, p, 10, make(chan struct{}, 2))
++		tq.AddKind("sprites", "sprite a", func(ctx context.Context) {})
++		tq.AddKind("covers", "cover a", func(ctx context.Context) {})
++		tq.AddKind("covers", "cover b", func(ctx context.Context) {})
++		tq.Add("uncounted", func(ctx context.Context) {})
++		tq.Close()
++		tq.Wait()
++		line = p.Counts()
++		return nil
++	}))
++
++	select {
++	case <-done:
++	case <-time.After(5 * time.Second):
++		t.Fatal("job did not finish")
++	}
++	assert.Equal(t, "covers 2/2 · sprites 1/1", line)
++}
+diff --git a/pkg/job/task.go b/pkg/job/task.go
+index 4d7522479..048175654 100644
+--- a/pkg/job/task.go
++++ b/pkg/job/task.go
+@@ -8,6 +8,8 @@ import (
+ type taskExec struct {
+ 	task
+ 	fn func(ctx context.Context)
++	// kind: the counts-line kind the task makes one of; "" for none
++	kind string
+ }
+ 
+ type TaskQueue struct {
+@@ -44,6 +46,20 @@ func (tq *TaskQueue) Add(description string, fn func(ctx context.Context)) {
+ 	}
+ }
+ 
++// AddKind queues a task that makes one item of kind, counted in the job's
++// counts line (Progress.AddKindTotal, AddKindDone).
++func (tq *TaskQueue) AddKind(kind, description string, fn func(ctx context.Context)) {
++	tq.p.AddTotal(1)
++	tq.p.AddKindTotal(kind, 1)
++	tq.tasks <- taskExec{
++		task: task{
++			description: description,
++		},
++		fn:   fn,
++		kind: kind,
++	}
++}
++
+ func (tq *TaskQueue) Close() {
+ 	close(tq.tasks)
+ 	tq.p.Definite()
+@@ -78,6 +94,9 @@ func (tq *TaskQueue) executer(ctx context.Context) {
+ 			tq.p.ExecuteTask(tt.description, func() {
+ 				tt.fn(ctx)
+ 			})
++			if tt.kind != "" {
++				tq.p.AddKindDone(tt.kind, 1)
++			}
+ 		}()
+ 	}
+ }

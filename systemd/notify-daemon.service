@@ -1,0 +1,17 @@
+# Make the notification daemon chosen by SHELL_NOTIFY_DAEMON (notifyd by default)
+# own org.freedesktop.Notifications at login; see scripts/notify-daemon.
+# Linked into ~/.config/systemd/user/ by deploy step `notify`.
+[Unit]
+Description=Select the notification daemon (notify-daemon ensure)
+# After the daemons' own units: started together with notifyd.service, ensure
+# saw it still activating and killed its process as a stray copy.
+After=notifyd.service deadd-notification-center.service dunst.service wired.service
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.shell/scripts/notify-daemon ensure
+
+[Install]
+# With the session, after deadd: from default.target it restarted deadd before X.
+WantedBy=xsession.target
