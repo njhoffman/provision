@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-27
+
+### Added
+
+- `recipe install polybar` builds the njhoffman/polybar fork (master, or
+  `POLYBAR_REF`: a fork tag, branch or commit) into `~/.local`, replacing the
+  apt row in the catalog. It lists the commits since the installed build and
+  asks first, reports how far the fork's master is behind upstream, builds out
+  of tree in `~/.cache/polybar/build`, and puts the clone back on its branch
+  afterwards. Moved here from the shell repo (shell 0.143.0).
+
 ## [0.1.0] - 2026-11-27
 
 ### Added

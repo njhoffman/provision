@@ -192,7 +192,7 @@ cargo-install-update	cargo	cargo-update	dev,rust	cargo install-update -a
 
 # --- desktop / window manager -------------------------------------------------
 i3	recipe	-	desktop,wm	i3 built from source into /usr/local from the next branch (gaps are upstream since 4.22; I3_REF=@release for the newest release); shows the commits behind first
-polybar	apt	polybar	desktop,wm	Status bar
+polybar	recipe	-	desktop,wm	Status bar from the njhoffman fork (master or POLYBAR_REF) into ~/.local; reports commits behind; update with -f
 rofi	apt	rofi	desktop,wm	Launcher
 picom	recipe	-	desktop,wm	X11 compositor, built from source into /usr/local at the newest release tag (PICOM_REF=next for the development branch); shows the commits behind first
 feh	apt	feh	desktop,images	Image viewer and wallpaper setter
