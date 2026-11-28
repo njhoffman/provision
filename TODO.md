@@ -29,13 +29,19 @@ and has diverged (both sides changed files).
   `load helpers`, `$PROVISION_ROOT/bin/recipe`, `$PROVISION_ROOT/recipes/`),
   delete them from shell, bump shell to 0.144.0, fast-forward main, tag,
   remove the worktree and branch. Never `git stash` in ~/.shell.
-- [ ] **Drop the deploy/templates compat link in shell.** (p3) [chore]
+- [x] **Drop the deploy/templates compat link in shell.** (p3) [chore]
   One release after the merge, once every host has relinked its rc files to
   `~/.shell/rc/` on a deploy. Unblocked 2026-11-27: charon and minerva both
-  link `~/.shell/rc/` now (theseus will on its first deploy). Remove
-  `deploy/templates` in the shell repo; `deploy/systemd` (shell 0.146.2) can
-  go once no host's units link through `~/.shell/deploy/systemd/`.
+  link `~/.shell/rc/` now (theseus will on its first deploy). Done in shell
+  0.147.0. Left: `deploy/systemd` (shell 0.146.2), once no host's units link
+  through `~/.shell/deploy/systemd/` (see the next item).
   theseus links `rc/` directly on its first deploy.
+- [ ] **Drop the deploy/systemd compat link in shell.** (p3) [chore]
+  shell 0.146.2 links `deploy/systemd -> ../../git/provision/systemd` so user
+  units linked before the split keep resolving. charon's units link provision
+  directly (2026-11-27). Check minerva with `find ~/.config/systemd/user -type l
+  -lname '*/.shell/deploy/*'` (empty there on 2026-11-27); when every host is
+  clear, remove it and its contract test in the shell repo.
 - [x] **Stale "~/.shell/deploy" strings in installed files.** (p3) [chore]
   `steps/65-sudoers.sh:16` and `steps/67-earlyoom.sh:26` write
   `# Installed by ~/.shell/deploy (...)` headers into /etc. Change to
