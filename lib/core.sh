@@ -84,6 +84,41 @@ apt_install() {
   as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@"
 }
 
+# Third-party apt repos, one signed-by source per NAME: the keyring is
+# $APT_KEYRINGS_DIR/NAME.gpg, the source $APT_SOURCES_DIR/NAME.list, and LINE
+# is the deb line with {keyring} where the keyring path goes. (bin/recipe has
+# its own apt_repo: recipes run interactively and let sudo prompt.)
+apt_repo_keyring() { printf '%s/%s.gpg' "${APT_KEYRINGS_DIR:-/etc/apt/keyrings}" "$1"; }
+apt_repo_file() { printf '%s/%s.list' "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}" "$1"; }
+
+# apt_repo_present NAME LINE -> 0 when NAME's keyring is there and its source
+# holds exactly LINE.
+apt_repo_present() {
+  local keyring
+  keyring=$(apt_repo_keyring "$1")
+  [[ -s $keyring && $(cat "$(apt_repo_file "$1")" 2>/dev/null) == "${2//\{keyring\}/$keyring}" ]]
+}
+
+# apt_repo_add NAME KEY_URL LINE: fetch the armored key into NAME's keyring,
+# write the source, then apt-get update. Needs STEP_SUDO=1.
+apt_repo_add() {
+  local name=$1 key=$2 line=$3 keyring file tmp rc=0
+  keyring=$(apt_repo_keyring "$name")
+  file=$(apt_repo_file "$name")
+  tmp=$(mktemp -d)
+  if curl -fsSL "$key" -o "$tmp/key" &&
+    gpg --batch --dearmor <"$tmp/key" >"$tmp/key.gpg" &&
+    printf '%s\n' "${line//\{keyring\}/$keyring}" >"$tmp/list" &&
+    as_root install -D -m 0644 "$tmp/key.gpg" "$keyring" &&
+    as_root install -D -m 0644 "$tmp/list" "$file"; then
+    as_root apt-get update || rc=1
+  else
+    rc=1
+  fi
+  rm -rf "$tmp"
+  return "$rc"
+}
+
 # The first comma-separated command in a manifest cmd column, or '' for '-'.
 manifest_primary_cmd() {
   [[ $1 == - ]] && return 0

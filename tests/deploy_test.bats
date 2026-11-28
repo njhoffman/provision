@@ -2104,6 +2104,121 @@ SH
   [[ $output == *'not under WSL'* ]]
 }
 
+# sunshine step with stubs: os-release, curl that writes a key, gpg that
+# passes it through, sudo that runs its command, dpkg-query/apt-cache/apt-get
+# backed by marker files in $TMP_HOME/pkg, and a user systemctl backed by
+# $TMP_HOME/st (graphical-session.target is up when st/session exists). The
+# keyring and source land in $TMP_HOME/keyrings and $TMP_HOME/sources.
+_sunshine_step() {
+  mkdir -p "$TMP_HOME/bin" "$TMP_HOME/st" "$TMP_HOME/pkg"
+  [ -e "$TMP_HOME/os-release" ] || printf 'ID=ubuntu\nVERSION_CODENAME=noble\n' >"$TMP_HOME/os-release"
+  cat >"$TMP_HOME/bin/curl" <<SH
+#!/bin/sh
+echo "curl \$*" >>"$TMP_HOME/cmd.log"
+while [ \$# -gt 0 ]; do [ "\$1" = -o ] && { echo KEY >"\$2"; exit 0; }; shift; done
+SH
+  printf '#!/bin/sh\ncat\n' >"$TMP_HOME/bin/gpg"
+  printf '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n' >"$TMP_HOME/bin/sudo"
+  cat >"$TMP_HOME/bin/dpkg-query" <<SH
+#!/bin/sh
+for p; do :; done
+[ -e "$TMP_HOME/pkg/\$p" ] && printf installed
+SH
+  cat >"$TMP_HOME/bin/apt-cache" <<SH
+#!/bin/sh
+[ -e "$TMP_HOME/nocandidate" ] || echo "  Candidate: 1.0"
+SH
+  cat >"$TMP_HOME/bin/apt-get" <<SH
+#!/bin/sh
+echo "apt-get \$*" >>"$TMP_HOME/cmd.log"
+for p; do :; done
+case "\$*" in *install*) touch "$TMP_HOME/pkg/\$p" ;; esac
+SH
+  cat >"$TMP_HOME/bin/systemctl" <<SH
+#!/bin/sh
+echo "systemctl \$*" >>"$TMP_HOME/cmd.log"
+case "\$*" in
+  "--user show-environment") ;;
+  "--user is-enabled -q "*) [ -e "$TMP_HOME/st/enabled" ] ;;
+  "--user enable "*) touch "$TMP_HOME/st/enabled" ;;
+  "--user is-active -q graphical-session.target") [ -e "$TMP_HOME/st/session" ] ;;
+  "--user is-active -q "*) [ -e "$TMP_HOME/st/started" ] ;;
+  "--user start "*) touch "$TMP_HOME/st/started" ;;
+esac
+SH
+  chmod +x "$TMP_HOME/bin/"*
+  _lib "GUI=\${GUI:-1}; DEPLOY_WSL=0; SHELL_WSL=0; SUNSHINE_OS_RELEASE='$TMP_HOME/os-release'
+    export APT_KEYRINGS_DIR='$TMP_HOME/keyrings' APT_SOURCES_DIR='$TMP_HOME/sources' PATH='$TMP_HOME/bin':\$PATH
+    . '$DEPLOY_ROOT/steps/77-sunshine.sh' && step_run"
+}
+
+@test "sunshine step: adds the repo, installs setcap then sunshine, enables and starts the unit; a second run changes nothing" {
+  mkdir -p "$TMP_HOME/st" && touch "$TMP_HOME/st/session"
+  run _sunshine_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [ "$(cat "$TMP_HOME/keyrings/lizardbyte-stable.gpg")" = KEY ]
+  [ "$(cat "$TMP_HOME/sources/lizardbyte-stable.list")" = "deb [signed-by=$TMP_HOME/keyrings/lizardbyte-stable.gpg] https://dl.cloudsmith.io/public/lizardbyte/stable/deb/ubuntu noble main" ]
+  grep -q 'curl .*/gpg.04C871E8D308324E.key' "$TMP_HOME/cmd.log"
+  grep -q '^apt-get update$' "$TMP_HOME/cmd.log"
+  run grep -o 'install -y --no-install-recommends [a-z0-9-]*' "$TMP_HOME/cmd.log"
+  [ "$output" = $'install -y --no-install-recommends libcap2-bin\ninstall -y --no-install-recommends sunshine' ]
+  grep -q 'systemctl --user enable app-dev.lizardbyte.app.Sunshine.service' "$TMP_HOME/cmd.log"
+  grep -q 'systemctl --user start app-dev.lizardbyte.app.Sunshine.service' "$TMP_HOME/cmd.log"
+  : >"$TMP_HOME/cmd.log"
+  run _sunshine_step
+  [ "$status" -eq 0 ]
+  [[ $output == *'enabled'* && $output == *'running'* ]]
+  ! grep -qE 'curl|apt-get|--user (enable|start)' "$TMP_HOME/cmd.log"
+}
+
+@test "sunshine step: rewrites the source a host got from LizardByte's setup script" {
+  mkdir -p "$TMP_HOME/sources" "$TMP_HOME/keyrings"
+  echo KEY >"$TMP_HOME/keyrings/lizardbyte-stable.gpg"
+  echo 'deb [signed-by=/usr/share/keyrings/lizardbyte-stable-archive-keyring.gpg] https://dl.cloudsmith.io/public/lizardbyte/stable/deb/ubuntu noble main' \
+    >"$TMP_HOME/sources/lizardbyte-stable.list"
+  run _sunshine_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  grep -q "signed-by=$TMP_HOME/keyrings/lizardbyte-stable.gpg" "$TMP_HOME/sources/lizardbyte-stable.list"
+}
+
+@test "sunshine step: debian uses its own repo path; enabled but not started without a graphical session" {
+  printf 'ID=debian\nVERSION_CODENAME=trixie\n' >"$TMP_HOME/os-release"
+  run _sunshine_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  grep -q 'stable/deb/debian trixie main$' "$TMP_HOME/sources/lizardbyte-stable.list"
+  grep -q 'systemctl --user enable ' "$TMP_HOME/cmd.log"
+  ! grep -q 'systemctl --user start ' "$TMP_HOME/cmd.log"
+  [[ $output == *'starts with the next one'* ]]
+}
+
+@test "sunshine step: no install candidate fails the step" {
+  touch "$TMP_HOME/nocandidate"
+  run _sunshine_step
+  [ "$status" -ne 0 ]
+  [[ $output == *'no install candidate'* ]]
+  ! grep -q 'systemctl --user enable' "$TMP_HOME/cmd.log"
+}
+
+@test "sunshine step: a dry run plans everything and changes nothing" {
+  DRY_RUN=1 run _sunshine_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [ ! -e "$TMP_HOME/sources/lizardbyte-stable.list" ]
+  ! grep -qE 'curl|apt-get|--user (enable|start)' "$TMP_HOME/cmd.log" 2>/dev/null
+}
+
+@test "sunshine step: skipped without a graphical session, under WSL or on another distro" {
+  GUI=0 run _sunshine_step
+  [ "$status" -eq 0 ]
+  [[ $output == *'no graphical session'* ]]
+  run _lib "GUI=1; DEPLOY_WSL=1; SHELL_WSL=1; . '$DEPLOY_ROOT/steps/77-sunshine.sh' && step_run"
+  [[ $output == *'no graphical session'* ]]
+  printf 'ID=fedora\nVERSION_CODENAME=\n' >"$TMP_HOME/os-release"
+  run _sunshine_step
+  [ "$status" -eq 0 ]
+  [[ $output == *'no LizardByte repo'* ]]
+  [ ! -e "$TMP_HOME/cmd.log" ] || ! grep -q apt-get "$TMP_HOME/cmd.log"
+}
+
 # thumbnails step with stubs: bwrap that starts only once the profile is
 # "loaded" (apparmor_parser -r touches a marker), sudo that runs its command,
 # install that copies; the sysctl, profile and fail cache in $TMP_HOME.

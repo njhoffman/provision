@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-28
+
+### Added
+
+- Sunshine step (full tier, graphical hosts, not under WSL): adds LizardByte's apt repo on Cloudsmith (the key and
+  source their setup script writes, without running it as root; a source that script left behind is rewritten),
+  installs `libcap2-bin` and `sunshine` so the package can set its capture capabilities, then enables the
+  `app-dev.lizardbyte.app.Sunshine.service` user unit and starts it when a graphical session is up.
+- `apt_repo_present` and `apt_repo_add` in `lib/core.sh` for signed-by third-party apt sources in steps.
+
 ## [0.3.6] - 2026-11-28
 
 ### Added

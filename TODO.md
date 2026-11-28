@@ -6,7 +6,7 @@ moves to `## Completed` at the end. Every item carries a priority, `(p1)`
 high, `(p2)` normal or `(p3)` low, and a category: `[bug]`, `[feature]`,
 `[refactor]`, `[docs]`, `[test]`, `[chore]` or `[perf]`.
 
-Reviewed: 2026-11-27
+Reviewed: 2026-11-28
 
 ## 1. Extraction from ~/.shell/deploy
 
@@ -97,6 +97,28 @@ a password (run sudo steps from a terminal, not from Claude), and
   0.3.1). Create a fine-grained token with Contents: read on njhoffman/shell
   and add it in provision's repository secrets; then re-run the latest run
   (`gh run rerun --failed`).
+
+## 3. Sunshine (0.4.0)
+
+`steps/77-sunshine.sh` adds LizardByte's apt repo, installs sunshine and
+enables its user unit on full-tier graphical hosts.
+
+- [ ] **Check the first real Sunshine install.** (p2) [test]
+  The step is tested with stubs only. On the first host: `getcap
+  /usr/bin/sunshine` shows `cap_sys_admin,cap_sys_nice=p` (the postinst sets
+  it only when setcap was there), `/etc/udev/rules.d/60-sunshine.rules`
+  exists, and `systemctl --user status sunshine` runs under i3 (it is
+  WantedBy=graphical-session.target, which xsession.target binds). Pair a
+  Moonlight client through the web UI on :47990.
+- [ ] **One apt_repo for steps and recipes.** (p3) [refactor]
+  `bin/recipe`'s prelude has its own `apt_repo` (plain sudo, may prompt) next
+  to `apt_repo_add` in `lib/core.sh` (sudo -n via as_root). Recipes could
+  source core.sh's version with an `as_root` that allows a prompt.
+- [ ] **alacritty recipe tests take about a minute each.** (p3) [perf]
+  `tests/alacritty_recipe_test.bats`: tests 1-16 took 55-60 s apiece on
+  minerva (2026-11-28, serial: no GNU parallel there yet), so a full `just test`
+  without parallel runs for hours. Find what each test waits on (a network
+  fetch or a timeout in the stubs) and stub it out.
 
 ## Completed
 
