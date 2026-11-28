@@ -45,8 +45,8 @@ and has diverged (both sides changed files).
 
 ## 2. minerva handoff (2026-11-27)
 
-State when handed off from charon: provision 0.3.1 and shell 0.145.3 are
-pushed (tags and releases in sync). minerva runs Ubuntu 26.04.1, sudo needs
+State when handed off from charon: provision 0.3.2 and shell 0.146.0 on
+charon's main. minerva runs Ubuntu 26.04.1, sudo needs
 a password (run sudo steps from a terminal, not from Claude), and
 `/usr/local/bin/polybar` (the broken 2023 build) is already gone.
 
@@ -57,8 +57,9 @@ a password (run sudo steps from a terminal, not from Claude), and
   drops chromadb and vectorcode. `~/.shell` also has one local commit,
   020ad6f (TODO: log and config scan after the 26.04 upgrade). Commit each in
   its repo (provision: patch bump, CHANGELOG entry; run `just lint` and the
-  suite), then `git pull --rebase` both: shell is 2 behind (0.145.2,
-  0.145.3), provision 1 behind (0.3.1). Never `git stash` in ~/.shell.
+  suite), then `git pull --rebase` both: minerva was at shell 0.145.1 and
+  provision 0.3.0 (both have moved on since: shell 0.146.0, provision 0.3.2).
+  Never `git stash` in ~/.shell.
 - [ ] **Relink minerva's rc files to ~/.shell/rc.** (p2) [chore]
   `~/.zshrc` still points at `~/.shell/deploy/templates/zshrc`. After the
   pull: `~/git/provision/deploy --only rc --dry-run`, then without

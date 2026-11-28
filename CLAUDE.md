@@ -21,13 +21,14 @@ two repos are separate but tightly coupled:
 
 - `./deploy --dry-run` — show the plan without changing anything. `./deploy --list`
   lists steps and post-steps; `--only`, `--skip`, `--with`, `--tier` select them.
-- `just test [FILES]` — the bats suite, `bats --jobs $(nproc)` when GNU
-  parallel is present (one file runs directly: `bats tests/deploy_test.bats`).
-  `tests/setup.sh` installs bats-support and
-  bats-assert into `tests/bats-helpers/` (optional). **Claude: run the full
-  suite with the Monitor tool on `~/.shell/scripts/test-progress -C . --pane -- --jobs 8 tests`**
-  (arguments after `--` replace the default file list, so name `tests`)
-  and read the log it names for failures.
+- `just test [FILES]` — the bats suite through `~/.shell/scripts/test-progress run`
+  (`bats --jobs $(nproc)` when GNU parallel is present; plain bats where
+  test-progress is missing). One file runs directly: `bats tests/deploy_test.bats`.
+  `tests/setup.sh` installs bats-support and bats-assert into
+  `tests/bats-helpers/` (optional). **Claude: run the full suite with the
+  Monitor tool on `TEST_PROGRESS_MODE=pane just test`** (`events` outside tmux)
+  and read the `output.log` its done line names
+  (`~/.local/state/test-progress/provision/<run id>/`) for failures.
 - `tests/windows_test.bats` needs `pwsh` (skipped without it).
 - `just lint` — shellcheck over every script (`.shellcheckrc` disables the
   indirect-call false positives); keep it clean.

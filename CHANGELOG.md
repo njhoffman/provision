@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-11-27
+
+### Changed
+
+- `just test` runs bats through the shell config's `test-progress run`
+  (progress, a record of each run under `~/.local/state/test-progress/`,
+  `TEST_PROGRESS_MODE=pane|events`), and plain bats where test-progress is
+  missing, as in CI.
+
 ## [0.3.1] - 2026-11-27
 
 ### Fixed

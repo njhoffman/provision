@@ -3,14 +3,18 @@
 default:
     @just --list
 
-# Run the bats suite (or the given files), in parallel when GNU parallel is present
+# Run the bats suite (or the given files) through test-progress, in parallel when GNU parallel is present
 test *files:
     #!/usr/bin/env bash
     set -euo pipefail
     files=({{ if files == "" { "tests/*.bats" } else { files } }})
     jobs=()
     command -v parallel >/dev/null && jobs=(--jobs "$(nproc)")
-    exec bats "${jobs[@]}" "${files[@]}"
+    # Progress, per-run records and TEST_PROGRESS_MODE (pane|events) through the shell
+    # config's test-progress; plain bats where it is missing (CI, a bare host).
+    tp=${SHELL_ROOT:-$HOME/.shell}/scripts/test-progress
+    [[ -x $tp ]] || exec bats "${jobs[@]}" "${files[@]}"
+    exec "$tp" run -- bats "${jobs[@]}" "${files[@]}"
 
 # Docker integration test: deploy twice into fresh containers
 test-docker *args:
