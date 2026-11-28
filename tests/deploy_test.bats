@@ -1058,10 +1058,6 @@ EOL
   [[ "$output" =~ ".claude/settings.json".*"not on the source" ]]
 }
 
-@test "migrate.list: Claude Code's key bindings are copied once" {
-  grep -qP '^\.claude/keybindings\.json\t+once$' "$SHELL_ROOT/provision/migrate.list"
-}
-
 @test "migrate: copies files and dirs, applies private, skips what the source lacks" {
   _migrate_fixture
   run _migrate
@@ -1143,21 +1139,6 @@ EOS
   printf '/etc\tonce\n~/x\tonce\na/../../b\tsync\n.x\tsometimes\n' >"$TMP_HOME/list"
   run _migrate
   [[ "${lines[-1]}" == "changed=0 present=0 skipped=1 failed=4 planned=0" ]]
-}
-
-@test "migrate.list: every row has a valid mode and flags" {
-  run awk -F'\t+' '
-    /^[[:space:]]*(#|$)/ { next }
-    $2 != "once" && $2 != "sync" { print NR ": bad mode " $2 }
-    NF > 2 && $3 !~ /^(private|native)(,(private|native))*$/ { print NR ": bad flags " $3 }
-    $1 ~ /^(\/|~)/ || $1 ~ /(^|\/)\.\.(\/|$)/ { print NR ": path must be relative to HOME" }
-  ' "$SHELL_ROOT/provision/migrate.list"
-  [ -z "$output" ]
-}
-
-@test "migrate.list: never copies ssh private keys" {
-  run grep -E '^[[:space:]]*\.ssh' "$SHELL_ROOT/provision/migrate.list"
-  [ "$status" -eq 1 ]
 }
 
 # --- ui -----------------------------------------------------------------------
@@ -1747,14 +1728,41 @@ printf '1..3\nok 1 fine\nnot ok 2 broken thing\n# (in test file t.bats, line 9)\
 exit 1
 STUB
   chmod +x "$TMP_HOME/bin/bats"
-  run _lib "export PATH='$TMP_HOME/bin':\$PATH; . '$DEPLOY_ROOT/steps/90-verify.sh' && _verify_bats"
+  run _lib "export PATH='$TMP_HOME/bin':\$PATH; . '$DEPLOY_ROOT/steps/90-verify.sh' && _verify_bats_suite provision '$DEPLOY_ROOT/tests'"
   [ "$status" -eq 1 ]
-  [[ $output == *"1 of 3 failed; full TAP in $TMP_HOME/deploy.log"* ]]
+  [[ $output == *"bats suite (provision)"*"1 of 3 failed; full TAP in $TMP_HOME/deploy.log"* ]]
   [[ $output == *"not ok 2 broken thing"* ]]
   [[ $output == *'`[ 1 -eq 2 ]` failed'* ]]
   [[ $output != *"ok 3 also fine"* ]]
-  grep -q '^==> bats suite (TAP)' "$TMP_HOME/deploy.log"
+  grep -q '^==> bats suite (provision) (TAP)' "$TMP_HOME/deploy.log"
   grep -q '^ok 3 also fine' "$TMP_HOME/deploy.log"
+}
+
+@test "verify: each repo's suite runs on its own and a failure names its repo" {
+  mkdir -p "$TMP_HOME/bin" "$TMP_HOME/shell/tests"
+  : >"$TMP_HOME/shell/tests/a.bats"
+  cat >"$TMP_HOME/bin/bats" <<STUB
+#!/bin/sh
+echo "bats \$*" >>'$TMP_HOME/calls'
+case "\$*" in
+  *'$TMP_HOME/shell/'*) printf '1..1\nnot ok 1 shell thing\n'; exit 1 ;;
+  *) printf '1..2\nok 1 a\nok 2 b\n' ;;
+esac
+STUB
+  chmod +x "$TMP_HOME/bin/bats"
+  run _lib "export PATH='$TMP_HOME/bin':\$PATH; SHELL_ROOT='$TMP_HOME/shell'; . '$DEPLOY_ROOT/steps/90-verify.sh' && _verify_bats"
+  [ "$status" -eq 1 ]
+  [[ $output == *"bats suite (shell)"*"1 of 1 failed"* ]]
+  [[ $output == *"bats suite (provision)"*"2 tests passed"* ]]
+  [ "$(grep -c '^bats ' "$TMP_HOME/calls")" -eq 2 ]
+  ! grep -q "$TMP_HOME/shell/.*$DEPLOY_ROOT/tests\|$DEPLOY_ROOT/tests.*$TMP_HOME/shell/" "$TMP_HOME/calls"
+}
+
+@test "verify: a repo without tests is skipped, not failed" {
+  mkdir -p "$TMP_HOME/empty"
+  run _lib ". '$DEPLOY_ROOT/steps/90-verify.sh' && _verify_bats_suite shell '$TMP_HOME/empty'"
+  [ "$status" -eq 0 ]
+  [[ $output == *"bats suite (shell)"*"no tests in $TMP_HOME/empty"* ]]
 }
 
 @test "detect_gui: DEPLOY_GUI=0/1 overrides the display and systemd default" {

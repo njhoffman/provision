@@ -135,7 +135,7 @@ Run in order; preflight, packages and rc stop the run when they fail.
 | `notify` | Links and enables the `notify-daemon` user unit, which makes the daemon chosen by `SHELL_NOTIFY_DAEMON` (notifyd by default) own notifications at each login, and runs `notify-daemon ensure` once (full tier, desktop hosts with a systemd user manager and an installed daemon) |
 | `display` | Login screen and display layouts: SDDM as display manager with the theme, background and avatar from `sddm/`, `/etc/sddm.conf.d/zz-shell.conf` as its only config (others moved to `/var/backups/sddm-pre-shell/`), `displayd-greeter` as its DisplayCommand (panel off at the login screen when the lid is closed and an external monitor is connected; never blocks login), acpid enabled, `~/.config/displayd/config.toml` seeded (full tier, desktop hosts) |
 | `compile` | zcompiles the tree |
-| `verify` | Fresh bash and zsh start without errors, every manifest command resolves, the bats suite passes |
+| `verify` | Fresh bash and zsh start without errors, every manifest command resolves, the shell and provision bats suites pass, each reported on its own line |
 
 Post-steps, opt-in with `--with`:
 

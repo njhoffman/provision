@@ -37,7 +37,7 @@ and has diverged (both sides changed files).
   `# Installed by ~/.shell/deploy (...)` headers into /etc. Change to
   `provision`; check whether the steps compare file contents (a header change
   would then rewrite every host's file once, which is fine but worth knowing).
-- [ ] **bin/scan-deps still excludes $root/deploy.** (p3) [refactor]
+- [x] **bin/scan-deps still excludes $root/deploy.** (p3) [refactor]
   `bin/scan-deps:21` skips `$root/deploy/*` of the shell tree; harmless once
   the old tree is gone, then drop the exclusion.
 
@@ -51,16 +51,16 @@ and has diverged (both sides changed files).
   ~8k lines of bash across steps, post, recipes and lib with no lint step.
   Add `shellcheck -x deploy lib/*.sh steps/*.sh post/*.sh recipes/*.sh bin/*`
   to the justfile and fix or annotate the findings.
-- [ ] **migrate.list tests check the shell repo's data.** (p3) [test]
+- [x] **migrate.list tests check the shell repo's data.** (p3) [test]
   Three `migrate.list:` tests in `tests/deploy_test.bats` (~1061-1160) read
   `$SHELL_ROOT/provision/migrate.list`, which this repo does not own. Move
   them to the shell repo's `tests/provision_contract_test.bats`, keeping only
   the post/migrate.sh behaviour tests here.
-- [ ] **Slow suite.** (p2) [perf]
+- [x] **Slow suite.** (p2) [perf]
   Serial run: recipe_test ~950 s, deploy_test ~230 s, alacritty ~90 s,
   windows ~60 s. `just test` uses `bats --jobs $(nproc)` when GNU parallel is
   present; profile recipe_test for the slow cases.
-- [ ] **Verify step couples both repos' suites.** (p3) [test]
+- [x] **Verify step couples both repos' suites.** (p3) [test]
   `steps/90-verify.sh:92` runs `$SHELL_ROOT/tests/*.bats` and
   `$DEPLOY_ROOT/tests/*.bats` in one bats call; a failure in either fails
   deploy's verify. Fine by design, but the summary should say which repo the

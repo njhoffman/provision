@@ -74,12 +74,27 @@ _verify_startup_time() {
   ui_info "zsh -ic exit" "$(awk -v t="$total" 'BEGIN {printf "%d ms avg of 3", t / 3 * 1000}')"
 }
 
+# Each repo's suite runs on its own and gets its own line, so a failure says
+# whose test it was: the shell configuration's, then provision's.
 _verify_bats() {
   if ! has bats; then
     ui_skipped "bats suite" "bats not installed"
     return 0
   fi
-  local out total failed
+  local rc=0
+  _verify_bats_suite shell "$SHELL_ROOT/tests" || rc=1
+  _verify_bats_suite provision "$DEPLOY_ROOT/tests" || rc=1
+  return "$rc"
+}
+
+# _verify_bats_suite NAME DIR: run DIR/*.bats as "bats suite (NAME)".
+_verify_bats_suite() {
+  local dir=$2 label="bats suite ($1)" out total failed
+  local files=("$dir"/*.bats)
+  if [[ ! -e ${files[0]} ]]; then
+    ui_skipped "$label" "no tests in $dir"
+    return 0
+  fi
   out=$(mktemp)
   # shellcheck disable=SC2064
   trap "rm -f '$out'" RETURN
@@ -90,23 +105,23 @@ _verify_bats() {
   # own settings are not the tests' (WITH and MIGRATE_FROM fail the migrate tests).
   _bats_tap() {
     env -u DEPLOY_ROOT -u DEPLOY_LOG -u BACKUP_DIR -u TIER -u DRY_RUN -u UPGRADE -u VERBOSE -u MIGRATE_FROM -u WITH \
-      setsid -w timeout "${DEPLOY_BATS_TIMEOUT:-1800}" bats --tap "$SHELL_ROOT"/tests/*.bats "$DEPLOY_ROOT"/tests/*.bats >"$out" 2>&1 </dev/null ||
+      setsid -w timeout "${DEPLOY_BATS_TIMEOUT:-1800}" bats --tap "${files[@]}" >"$out" 2>&1 </dev/null ||
       [[ $? != 124 ]] || printf 'not ok 0 bats suite timed out\n' >>"$out"
     cat "$out"
   }
-  ui_wait "bats suite" _bats_tap
+  ui_wait "$label" _bats_tap
   out=$(<"$out")
   total=$(grep -cE '^(not )?ok ' <<<"$out")
   failed=$(grep -cE '^not ok ' <<<"$out")
   # The whole TAP goes into the deploy log; failures with their diagnostics also go
   # to the terminal, the only output a run-docker container leaves behind.
-  [[ -n ${DEPLOY_LOG:-} ]] && printf '\n==> bats suite (TAP)\n%s\n' "$out" >>"$DEPLOY_LOG"
+  [[ -n ${DEPLOY_LOG:-} ]] && printf '\n==> %s (TAP)\n%s\n' "$label" "$out" >>"$DEPLOY_LOG"
   if ((failed)); then
-    ui_failed "bats suite" "$failed of $total failed${DEPLOY_LOG:+; full TAP in $DEPLOY_LOG}"
+    ui_failed "$label" "$failed of $total failed${DEPLOY_LOG:+; full TAP in $DEPLOY_LOG}"
     _bats_failures <<<"$out" | sed "s/^/      $C_DIM│ /; s/\$/$C_RESET/"
     return 1
   fi
-  ui_present "bats suite" "$total tests passed"
+  ui_present "$label" "$total tests passed"
 }
 
 # The first VERIFY_BATS_FAILURES (8) failed tests from TAP on stdin, each with up to

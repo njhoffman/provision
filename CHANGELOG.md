@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-27
+
+### Changed
+
+- The verify step runs the shell configuration's and provision's bats suites
+  separately, as `bats suite (shell)` and `bats suite (provision)`, so a
+  failure says which repo it came from; each has its own count, failures and
+  TAP block in the deploy log. A repo without tests is reported skipped.
+- The `migrate.list` checks moved to the shell repo (shell 0.145.1), which
+  owns that list.
+
+### Removed
+
+- `bin/scan-deps` no longer excludes the shell repo's `deploy/` (only the
+  forwarder and the rc compat link remain there; the scan is unchanged).
+
 ## [0.2.1] - 2026-11-27
 
 ### Added
