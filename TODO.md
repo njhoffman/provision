@@ -31,9 +31,10 @@ and has diverged (both sides changed files).
   remove the worktree and branch. Never `git stash` in ~/.shell.
 - [ ] **Drop the deploy/templates compat link in shell.** (p3) [chore]
   One release after the merge, once every host has relinked its rc files to
-  `~/.shell/rc/` on a deploy. Blocked on minerva (still links `~/.zshrc`
-  etc. through `~/.shell/deploy/templates/`; see 2. minerva); charon was
-  relinked 2026-11-27.
+  `~/.shell/rc/` on a deploy. Unblocked 2026-11-27: charon and minerva both
+  link `~/.shell/rc/` now (theseus will on its first deploy). Remove
+  `deploy/templates` in the shell repo; `deploy/systemd` (shell 0.146.2) can
+  go once no host's units link through `~/.shell/deploy/systemd/`.
   theseus links `rc/` directly on its first deploy.
 - [x] **Stale "~/.shell/deploy" strings in installed files.** (p3) [chore]
   `steps/65-sudoers.sh:16` and `steps/67-earlyoom.sh:26` write
@@ -73,7 +74,7 @@ a password (run sudo steps from a terminal, not from Claude), and
   reenable` on these: its disable half deletes the unit links themselves
   (they are symlinks), as happened on charon. Check with
   `find ~/.config/systemd/user -type l -lname '*/.shell/deploy/*'` (empty).
-- [ ] **Relink minerva's rc files to ~/.shell/rc.** (p2) [chore]
+- [x] **Relink minerva's rc files to ~/.shell/rc.** (p2) [chore]
   `~/.zshrc` still points at `~/.shell/deploy/templates/zshrc`. After the
   pull: `~/git/provision/deploy --only rc --dry-run`, then without
   `--dry-run` (no sudo needed). It backs up and relinks the seven rc files
