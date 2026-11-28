@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-27
+
+### Fixed
+
+- `just lint` passes with Ubuntu 24.04's shellcheck 0.9.0 (CI's) as well as
+  0.11: `.shellcheckrc` also disables SC2317, 0.9's code for the indirectly
+  called helpers, and the one intended `A && B && C || { ... }` is annotated.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added

@@ -18,6 +18,7 @@ RECIPE_CMD=${RECIPE_CMD:-$DEPLOY_ROOT/bin/recipe}
 # The installed command's resolved path and mtime ("none" without one).
 _recipe_stamp() {
   local p
+  # shellcheck disable=SC2015 # the block runs when any of the three fails, as meant
   p=$(command -v "$1" 2>/dev/null) && p=$(readlink -f "$p") && [[ -e $p ]] || {
     echo none
     return 0
