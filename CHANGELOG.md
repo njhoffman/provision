@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-11-27
+
+### Added
+
+- `mpdris2` (`mpDris2`, the MPD D-Bus bridge the user unit runs) and `fwupd` (`fwupdmgr`,
+  which the firmware-updater snap talks to) as full-tier apt rows outside WSL.
+
+### Removed
+
+- `vectorcode` and `chromadb` from the uv toolset: VectorCode is no longer used.
+
+### Fixed
+
+- The manifest tests compare in C collation, so a mixed-case command (`mpDris2`) no longer
+  fails `comm` with "input is not in sorted order".
+
 ## [0.3.4] - 2026-11-27
 
 ### Fixed

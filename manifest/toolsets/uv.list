@@ -8,7 +8,6 @@ beets	pylast,python-mpd2,flask,beautifulsoup4,requests
 black	-
 bpytop	-
 certipy	-
-chromadb	-
 clang-format	-
 commonmark	-
 coverage	-
@@ -75,7 +74,6 @@ tableschema	-
 tabulator	-
 trash-cli	-
 tuir	standard-mailcap
-vectorcode	-
 visidata	-
 wheel-filename	-
 yamlfix	-

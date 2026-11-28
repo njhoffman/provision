@@ -50,7 +50,8 @@ charon's main. minerva runs Ubuntu 26.04.1, sudo needs
 a password (run sudo steps from a terminal, not from Claude), and
 `/usr/local/bin/polybar` (the broken 2023 build) is already gone.
 
-- [ ] **Settle minerva's uncommitted work before pulling.** (p1) [chore]
+- [x] **Settle minerva's uncommitted work before pulling.** (p1) [chore] Done 2026-11-27:
+  provision 0.3.2, shell 0.145.4 (both rebased on the remotes), nvim 0.38.6, systemd 0.6.3.
   A minerva session left, uncommitted: `~/.shell/zsh/completions/sources.tsv`
   drops the three vectorcode rows; provision's `manifest/packages.tsv` adds
   `mpDris2` (mpdris2) and `fwupdmgr` (fwupd), and `manifest/toolsets/uv.list`

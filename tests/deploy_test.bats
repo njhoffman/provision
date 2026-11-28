@@ -32,6 +32,7 @@ _lib() {
 # --- manifest ------------------------------------------------------------
 
 @test "manifest: every command the config probes for is in packages.tsv or ignore.txt" {
+  export LC_ALL=C # one collation for comm (mixed-case commands: mpDris2)
   run comm -23 <("$DEPLOY_ROOT/bin/scan-deps" "$SHELL_ROOT") <(_declared)
   [ "$status" -eq 0 ]
   if [ -n "$output" ]; then
@@ -42,6 +43,7 @@ _lib() {
 }
 
 @test "manifest: ignore.txt lists only commands the config still probes for" {
+  export LC_ALL=C # one collation for comm (mixed-case commands: mpDris2)
   run comm -13 <("$DEPLOY_ROOT/bin/scan-deps" "$SHELL_ROOT") \
     <(grep -vE '^[[:space:]]*(#|$)' "$DEPLOY_ROOT/manifest/ignore.txt" | awk '{print $1}' | sort -u)
   [ "$status" -eq 0 ]
@@ -53,6 +55,7 @@ _lib() {
 }
 
 @test "manifest: no command is both installed and ignored" {
+  export LC_ALL=C # one collation for comm (mixed-case commands: mpDris2)
   run comm -12 \
     <(grep -vE '^[[:space:]]*(#|$)' "$DEPLOY_ROOT/manifest/packages.tsv" | awk '{print $1}' | tr ',' '\n' | sort -u) \
     <(grep -vE '^[[:space:]]*(#|$)' "$DEPLOY_ROOT/manifest/ignore.txt" | awk '{print $1}' | sort -u)

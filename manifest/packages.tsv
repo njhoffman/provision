@@ -119,6 +119,8 @@ smartctl			full	apt	smartmontools	-	nowsl
 ffmpeg,ffprobe			full	apt	ffmpeg			-
 anim_dump,img2webp,webpmux		full	apt	webp			-
 mpd				full	apt	mpd			-	nowsl
+mpDris2				full	apt	mpdris2			-	nowsl
+fwupdmgr			full	apt	fwupd			-	nowsl
 playerctl			full	apt	playerctl		-	nowsl
 earlyoom			full	apt	earlyoom		-	nowsl
 mpc				full	apt	mpc			-
