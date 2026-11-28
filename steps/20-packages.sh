@@ -67,7 +67,7 @@ step_run() {
     if has "$want"; then
       ui_present "$want" "$(command -v "$want")"
     elif has "$have" || ((DRY_RUN)); then
-      mkdir -p "$HOME/.local/bin"
+      ((DRY_RUN)) || mkdir -p "$HOME/.local/bin"
       ui_run "link $want -> $have" ln -sfn "$(command -v "$have" || printf '/usr/bin/%s' "$have")" "$HOME/.local/bin/$want"
     else
       ui_skipped "$want" "$have not installed"

@@ -23,13 +23,17 @@ two repos are separate but tightly coupled:
   lists steps and post-steps; `--only`, `--skip`, `--with`, `--tier` select them.
 - `just test [FILES]` — the bats suite, `bats --jobs $(nproc)` when GNU
   parallel is present (one file runs directly: `bats tests/deploy_test.bats`).
-  Until the shell repo's `provision-split` branch is merged, run with
-  `SHELL_ROOT=~/.shell-provision-split` (~/.shell main has no `rc/` yet). `tests/setup.sh` installs bats-support and
+  `tests/setup.sh` installs bats-support and
   bats-assert into `tests/bats-helpers/` (optional). **Claude: run the full
-  suite with the Monitor tool on `~/.shell/scripts/test-progress -C . --events -- --jobs 8 tests`**
+  suite with the Monitor tool on `~/.shell/scripts/test-progress -C . --pane -- --jobs 8 tests`**
   (arguments after `--` replace the default file list, so name `tests`)
   and read the log it names for failures.
-- `tests/windows_test.bats` needs `pwsh`.
+- `tests/windows_test.bats` needs `pwsh` (skipped without it).
+- `just lint` — shellcheck over every script (`.shellcheckrc` disables the
+  indirect-call false positives); keep it clean.
+- CI (`.github/workflows/ci.yml`) runs lint and the suite on ubuntu-24.04
+  with the shell repo checked out via the `SHELL_REPO_TOKEN` secret; new test
+  dependencies go in its apt line.
 - `docker/run-docker [--tier full] [IMAGE ...]` — integration test: deploys
   twice into fresh debian:12 / debian:13 / ubuntu:24.04 containers (first run
   must succeed, second must find everything in place). Slow; set

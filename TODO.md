@@ -65,7 +65,7 @@ and has diverged (both sides changed files).
   `$DEPLOY_ROOT/tests/*.bats` in one bats call; a failure in either fails
   deploy's verify. Fine by design, but the summary should say which repo the
   failing test came from.
-- [ ] **CI.** (p3) [test]
+- [x] **CI.** (p3) [test]
   No GitHub Actions. A workflow running bats + shellcheck on push (docker
   run-docker is probably too slow/flaky for every push) would catch
   regressions before a host deploy does.

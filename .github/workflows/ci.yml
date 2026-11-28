@@ -1,0 +1,47 @@
+# Lint and the bats suite on every push and pull request. Most tests read the
+# shell configuration, so the private njhoffman/shell repo is checked out at
+# ~/.shell (where deploy expects it) with a read-only token: add a fine-grained
+# personal access token with Contents: read on njhoffman/shell as the
+# repository secret SHELL_REPO_TOKEN.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck just
+      - run: just lint
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: provision
+      - uses: actions/checkout@v4
+        with:
+          repository: njhoffman/shell
+          token: ${{ secrets.SHELL_REPO_TOKEN }}
+          path: shell
+      - name: Packages the tests use
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bats parallel zsh jq rsync zip unzip xz-utils bsdextrautils
+      - name: Shell configuration at ~/.shell
+        run: ln -s "$GITHUB_WORKSPACE/shell" "$HOME/.shell"
+      - name: bats
+        working-directory: provision
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bats --jobs "$(nproc)" --print-output-on-failure tests

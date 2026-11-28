@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-27
+
+### Added
+
+- GitHub Actions CI (`.github/workflows/ci.yml`): `just lint` and the bats
+  suite on every push to main and every pull request. The suite checks out
+  the private shell repo at `~/.shell` with the `SHELL_REPO_TOKEN` secret (a
+  fine-grained token with read access to njhoffman/shell).
+
+### Fixed
+
+- `deploy --dry-run` created `~/.local/bin` on a host without `fd` or `bat`
+  (the Debian rename links); a dry run now changes nothing there.
+
 ## [0.2.2] - 2026-11-27
 
 ### Changed
