@@ -31,8 +31,9 @@ and has diverged (both sides changed files).
   remove the worktree and branch. Never `git stash` in ~/.shell.
 - [ ] **Drop the deploy/templates compat link in shell.** (p3) [chore]
   One release after the merge, once every host has relinked its rc files to
-  `~/.shell/rc/` on a deploy. Blocked on charon and minerva (both still link
-  `~/.zshrc` etc. through `~/.shell/deploy/templates/`; see 2. minerva).
+  `~/.shell/rc/` on a deploy. Blocked on minerva (still links `~/.zshrc`
+  etc. through `~/.shell/deploy/templates/`; see 2. minerva); charon was
+  relinked 2026-11-27.
   theseus links `rc/` directly on its first deploy.
 - [x] **Stale "~/.shell/deploy" strings in installed files.** (p3) [chore]
   `steps/65-sudoers.sh:16` and `steps/67-earlyoom.sh:26` write
@@ -77,7 +78,8 @@ a password (run sudo steps from a terminal, not from Claude), and
   pull: `~/git/provision/deploy --only rc --dry-run`, then without
   `--dry-run` (no sudo needed). It backs up and relinks the seven rc files
   and removes the old `~/bin -> scripts/` link (scripts/ is on PATH). Open a
-  new shell to check. Same on charon; then the compat link item above can go.
+  new shell to check. charon is done (2026-11-27); then the compat link item
+  above can go.
 - [ ] **Build the polybar fork on minerva.** (p2) [feature]
   `recipe install polybar` (or `polybar.update`): builds njhoffman/polybar
   master into `~/.local`. Its apt build dependencies need sudo, so run it
