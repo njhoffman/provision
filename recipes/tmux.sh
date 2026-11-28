@@ -21,6 +21,7 @@
 # gcc -v (-L paths) with ldd "$(command -v tmux)".
 
 # shellcheck source=lib/git-update.sh
+# shellcheck source=lib/git-update.sh
 . "${BASH_SOURCE[0]%/*}/lib/git-update.sh"
 
 TMUX_STAMP=${TMUX_STAMP:-$HOME/.local/share/tmux/build-commit}

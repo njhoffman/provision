@@ -30,6 +30,7 @@
 # runs under the Go toolchain go.mod names (stash_gotoolchain).
 
 # shellcheck source=lib/git-update.sh
+# shellcheck source=lib/git-update.sh
 . "${BASH_SOURCE[0]%/*}/lib/git-update.sh"
 
 STASH_BIN=${STASH_BIN:-$HOME/.local/bin/stash}

@@ -26,6 +26,7 @@
 # `recipe install alacritty --variant apt` is the distro's stock package.
 
 # shellcheck source=lib/git-update.sh
+# shellcheck source=lib/git-update.sh
 . "${BASH_SOURCE[0]%/*}/lib/git-update.sh"
 
 ALA_BRANCH=${ALACRITTY_BRANCH:-font_step_size}

@@ -98,6 +98,7 @@ _toolsets_go() {
 # _uv_clashes: the executables uv refused to overwrite in its last install,
 # space-separated, read from the log ("Executable(s) already exist(s): a, b").
 _uv_clashes() {
+  # shellcheck disable=SC2016 # literal backticks in the message
   tail -n 40 "$DEPLOY_LOG" 2>/dev/null |
     sed -nE 's/^error: Executables? already exists?: (.*) \(use `--force` to overwrite\)$/\1/p' |
     tail -n 1 | tr -d ','

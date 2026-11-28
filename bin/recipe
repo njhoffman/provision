@@ -27,7 +27,6 @@ PROVISION_ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 export PROVISION_ROOT
 RECIPE_ROOT=${RECIPE_ROOT:-$PROVISION_ROOT/recipes}
 CATALOG="$RECIPE_ROOT/catalog.tsv"
-METHODS=' apt ppa cargo go uv npm gem snap flatpak cmd link recipe '
 
 if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
   C_B=$'\e[1m' C_D=$'\e[2m' C_G=$'\e[32m' C_Y=$'\e[33m' C_C=$'\e[36m' C_R=$'\e[31m' C_0=$'\e[0m'

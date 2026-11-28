@@ -157,6 +157,7 @@ PUSH_TREES=("$SHELL_ROOT|~/.shell" "$DEPLOY_ROOT|~/git/provision")
 
 # _push_dest REMOTE: the remote directory for REMOTE (~/x), a symlink resolved
 _push_dest() {
+  # shellcheck disable=SC2016 # a remote sh snippet: $d expands there
   printf 'd=%s; [ -L "$d" ] && d=$(readlink -f "$d"); printf %%s "$d"' "$1"
 }
 
@@ -192,8 +193,8 @@ push_to_host() {
       continue
     fi
     _push_copy() {
+      # shellcheck disable=SC2029 # expanded remotely on purpose
       tar -C "$src" --exclude='*.zwc' --exclude='tests/bats-helpers' -czf - . |
-        # shellcheck disable=SC2029 # expanded remotely on purpose
         ssh "$host" "set -e; d=\$($(_push_dest "$label")); mkdir -p \"\$(dirname \"\$d\")\"
           rm -rf \"\$d.new\"; mkdir \"\$d.new\"; tar -xzf - -C \"\$d.new\"
           if [ -e \"\$d\" ]; then rm -rf \"\$d.prev\"; mv \"\$d\" \"\$d.prev\"; fi

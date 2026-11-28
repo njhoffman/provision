@@ -13,7 +13,7 @@ SUDOERS_ENV_FILE=/etc/sudoers.d/shell-env
 SUDOERS_ENV_KEEP='EDITOR VISUAL PAGER TERM COLORTERM XDG_CONFIG_HOME'
 
 sudoers_env_content() {
-  printf '# Installed by ~/.shell/deploy (steps/65-sudoers.sh)\n'
+  printf '# Installed by provision (steps/65-sudoers.sh)\n'
   printf 'Defaults env_keep += "%s"\n' "$SUDOERS_ENV_KEEP"
 }
 

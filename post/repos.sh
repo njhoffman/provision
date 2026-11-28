@@ -53,6 +53,7 @@ repo_install() {
     ui_planned "$name install" "just install ($reason)"
     return 0
   fi
+  # shellcheck disable=SC2016 # $1 expands in the inner bash
   if ui_wait "$name install" bash -c 'cd "$1" && just install' _ "$dir"; then
     mkdir -p "${stamp%/*}" && printf '%s\n' "$head" >"$stamp"
     ui_changed "$name install" "$reason, ${head:0:7} ($UI_TOOK)"

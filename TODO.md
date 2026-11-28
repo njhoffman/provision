@@ -32,7 +32,7 @@ and has diverged (both sides changed files).
 - [ ] **Drop the deploy/templates compat link in shell.** (p3) [chore]
   One release after the merge, once every host has relinked its rc files to
   `~/.shell/rc/` on a deploy.
-- [ ] **Stale "~/.shell/deploy" strings in installed files.** (p3) [chore]
+- [x] **Stale "~/.shell/deploy" strings in installed files.** (p3) [chore]
   `steps/65-sudoers.sh:16` and `steps/67-earlyoom.sh:26` write
   `# Installed by ~/.shell/deploy (...)` headers into /etc. Change to
   `provision`; check whether the steps compare file contents (a header change
@@ -41,33 +41,13 @@ and has diverged (both sides changed files).
   `bin/scan-deps:21` skips `$root/deploy/*` of the shell tree; harmless once
   the old tree is gone, then drop the exclusion.
 
-## 2. Documentation
-
-- [x] **README paths are pre-extraction.** (p1) [docs]
-  README.md still says `git clone .../shell.git ~/.shell` then
-  `~/.shell/deploy/deploy`, links `notes/`, `templates/`, `post/migrate.list`
-  and `tests/run` (none exist here), and the Layout block shows `deploy/`,
-  `templates/`, `notes/`, `test/`. Rewrite setup as "clone shell and
-  provision, run `~/git/provision/deploy`", and point rc/migrate references
-  at `$SHELL_ROOT/rc/` and `$SHELL_ROOT/provision/migrate.list`.
-- [x] **Move the charon -> theseus checklist out of README.** (p2) [docs]
-  "Current move: charon to theseus" is a host-specific task list; it belongs
-  in TODO.md (or notes in the shell repo) rather than in the user-facing
-  README. It also cross-references "TODO.md, 9." and "10." sections of the
-  shell repo's TODO.md.
-- [x] **Decide where notes/ lives.** (p2) [docs]
-  Decided: `~/.shell/notes/` (private host knowledge). Recipes (`adb.sh`, `android-studio.sh`, `pt.sh`, `steam.sh`,
-  `hardware-bench.sh`) and `catalog.tsv` reference `notes/`, which is only in
-  `~/.shell/deploy/notes/`. Bring it here (host setup knowledge fits this
-  repo) or fix the references.
-
-## 3. Testing
+## 2. Testing
 
 - [x] **Add a test entry point.** (p2) [test]
   README documents `~/.shell/tests/run`; this repo has no runner, justfile or
   Makefile. Add a `justfile` (`test`, `test-docker`, `lint`) or `tests/run`
   so `test-progress` and humans have one command.
-- [ ] **Add shellcheck.** (p2) [test]
+- [x] **Add shellcheck.** (p2) [test]
   ~8k lines of bash across steps, post, recipes and lib with no lint step.
   Add `shellcheck -x deploy lib/*.sh steps/*.sh post/*.sh recipes/*.sh bin/*`
   to the justfile and fix or annotate the findings.
@@ -89,3 +69,25 @@ and has diverged (both sides changed files).
   No GitHub Actions. A workflow running bats + shellcheck on push (docker
   run-docker is probably too slow/flaky for every push) would catch
   regressions before a host deploy does.
+
+## Completed
+
+### Documentation (completed 2026-11-27)
+
+- [x] **README paths are pre-extraction.** (p1) [docs]
+  README.md still says `git clone .../shell.git ~/.shell` then
+  `~/.shell/deploy/deploy`, links `notes/`, `templates/`, `post/migrate.list`
+  and `tests/run` (none exist here), and the Layout block shows `deploy/`,
+  `templates/`, `notes/`, `test/`. Rewrite setup as "clone shell and
+  provision, run `~/git/provision/deploy`", and point rc/migrate references
+  at `$SHELL_ROOT/rc/` and `$SHELL_ROOT/provision/migrate.list`.
+- [x] **Move the charon -> theseus checklist out of README.** (p2) [docs]
+  "Current move: charon to theseus" is a host-specific task list; it belongs
+  in TODO.md (or notes in the shell repo) rather than in the user-facing
+  README. It also cross-references "TODO.md, 9." and "10." sections of the
+  shell repo's TODO.md.
+- [x] **Decide where notes/ lives.** (p2) [docs]
+  Decided: `~/.shell/notes/` (private host knowledge). Recipes (`adb.sh`, `android-studio.sh`, `pt.sh`, `steam.sh`,
+  `hardware-bench.sh`) and `catalog.tsv` reference `notes/`, which is only in
+  `~/.shell/deploy/notes/`. Bring it here (host setup knowledge fits this
+  repo) or fix the references.

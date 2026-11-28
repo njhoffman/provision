@@ -21,6 +21,7 @@
 # windows and layout.
 
 # shellcheck source=lib/git-update.sh
+# shellcheck source=lib/git-update.sh
 . "${BASH_SOURCE[0]%/*}/lib/git-update.sh"
 
 I3_PREFIX=${I3_PREFIX:-/usr/local}

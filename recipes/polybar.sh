@@ -24,6 +24,7 @@
 # Running bars keep the old binary until ~/.config/polybar/launch.sh restarts them.
 
 # shellcheck source=lib/git-update.sh
+# shellcheck source=lib/git-update.sh
 . "${BASH_SOURCE[0]%/*}/lib/git-update.sh"
 
 PB_PREFIX=${POLYBAR_PREFIX:-$HOME/.local}

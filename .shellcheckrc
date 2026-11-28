@@ -1,0 +1,5 @@
+# Steps, post-steps and recipes are sourced and call their helpers indirectly
+# (ui_wait FN, step_run), so "never invoked" and the sudo/function notes are noise.
+external-sources=true
+source-path=SCRIPTDIR
+disable=SC2329,SC2032

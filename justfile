@@ -27,3 +27,7 @@ plan *args:
 # Deploy this host
 deploy *args:
     ./deploy {{ args }}
+
+# shellcheck every script (settings in .shellcheckrc)
+lint:
+    shellcheck -x deploy lib/*.sh steps/*.sh post/*.sh recipes/*.sh recipes/lib/*.sh bin/recipe bin/scan-deps bin/tools-snapshot docker/run-docker tests/setup.sh

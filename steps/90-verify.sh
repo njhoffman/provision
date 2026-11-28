@@ -30,6 +30,7 @@ _verify_commands() {
     ui_failed "commands" "missing: ${missing[*]}"
     return 1
   fi
+  # shellcheck disable=SC2153 # TIER is set by deploy
   ui_present "commands" "every $TIER-tier command resolves"
 }
 

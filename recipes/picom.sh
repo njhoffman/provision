@@ -19,6 +19,7 @@
 # /usr/local/bin comes first on PATH and the unit names its path.
 
 # shellcheck source=lib/git-update.sh
+# shellcheck source=lib/git-update.sh
 . "${BASH_SOURCE[0]%/*}/lib/git-update.sh"
 
 PICOM_PREFIX=${PICOM_PREFIX:-/usr/local}

@@ -36,6 +36,7 @@ deploy_arch_re() {
 
 # Is a manifest row's tier included in the current deploy tier?
 tier_includes() {
+  # shellcheck disable=SC2153 # TIER is set by deploy
   [[ $1 == minimal || $TIER == full ]]
 }
 

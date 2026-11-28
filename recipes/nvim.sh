@@ -14,6 +14,7 @@
 # UPD_SRC overrides the clone (default: the ghq tree). See lib/git-update.sh.
 
 # shellcheck source=lib/git-update.sh
+# shellcheck source=lib/git-update.sh
 . "${BASH_SOURCE[0]%/*}/lib/git-update.sh"
 
 # nvim_installed: the installed nvim's commit (dev builds, +g<hash>) or tag

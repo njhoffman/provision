@@ -24,6 +24,7 @@
 # build's shader path (glava_relink_config), leaving the copied files alone.
 
 # shellcheck source=lib/git-update.sh
+# shellcheck source=lib/git-update.sh
 . "${BASH_SOURCE[0]%/*}/lib/git-update.sh"
 
 GLAVA_PREFIX=${GLAVA_PREFIX:-$HOME/.local}

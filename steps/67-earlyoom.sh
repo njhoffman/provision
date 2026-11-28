@@ -23,7 +23,7 @@ EARLYOOM_PREFER='(^|/)(ffmpeg|chrome|chromium|electron|node)$'
 EARLYOOM_AVOID='(^|/)(init|systemd|Xorg|i3|picom|sshd|pipewire|pipewire-pulse|wireplumber)$'
 
 earlyoom_content() {
-  printf '# Installed by ~/.shell/deploy (steps/67-earlyoom.sh)\n'
+  printf '# Installed by provision (steps/67-earlyoom.sh)\n'
   printf "EARLYOOM_ARGS=\"-m 5 -s 100 -r 0 --prefer '%s' --avoid '%s'\"\n" "$EARLYOOM_PREFER" "$EARLYOOM_AVOID"
 }
 

@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-27
+
+### Added
+
+- `just lint` runs shellcheck over every script, with `.shellcheckrc` for the
+  indirect-call patterns steps and recipes use; the tree is clean.
+
+### Changed
+
+- `/etc/sudoers.d/shell-env` and `/etc/default/earlyoom` say they were
+  installed by provision. The next deploy rewrites each file once (and
+  restarts earlyoom once) for the new header.
+
+### Fixed
+
+- A shellcheck directive inside the `--host` push pipeline in `deploy` (and
+  one in the toolsets post-step) kept shellcheck from parsing those
+  functions at all; they are checked again.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
