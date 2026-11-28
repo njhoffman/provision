@@ -63,12 +63,13 @@ a password (run sudo steps from a terminal, not from Claude), and
 enables its user unit on full-tier graphical hosts.
 
 - [ ] **Check the first real Sunshine install.** (p2) [test]
-  The step is tested with stubs only. On the first host: `getcap
-  /usr/bin/sunshine` shows `cap_sys_admin,cap_sys_nice=p` (the postinst sets
-  it only when setcap was there), `/etc/udev/rules.d/60-sunshine.rules`
-  exists, and `systemctl --user status sunshine` runs under i3 (it is
-  WantedBy=graphical-session.target, which xsession.target binds). Pair a
-  Moonlight client through the web UI on :47990.
+  minerva, 2026-11-28: `getcap /usr/bin/sunshine` shows `cap_sys_admin,cap_sys_nice=p`;
+  the package's udev rule is `/usr/lib/udev/rules.d/60-sunshine.rules` (not /etc) with
+  modules from `/usr/lib/modules-load.d/60-sunshine.conf`; the user unit
+  (`app-dev.lizardbyte.app.Sunshine.service`, alias `sunshine.service`) is enabled,
+  WantedBy=graphical-session.target, and running under i3, listening on 47984/47989/47990.
+  Left: set the web UI's login on https://localhost:47990 (the first visitor sets it,
+  and it listens on all interfaces) and pair a Moonlight client.
 - [x] **One apt_repo for steps and recipes.** (p3) [refactor] Done 2026-11-28 (0.4.2):
   the recipe prelude sources core.sh, with an `as_root` that lets sudo prompt.
   `bin/recipe`'s prelude has its own `apt_repo` (plain sudo, may prompt) next
