@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-11-28
+
+### Fixed
+
+- A package installed for more than one architecture (amd64 and i386, as on charon) counts
+  as installed: `dpkg-query` prints its status once per architecture with no separator, so
+  `installedinstalled` failed the check and recipes ran `sudo apt-get install` for packages
+  already there (polybar's `libxcb1-dev`). Fixed in `apt_missing`, `bin/recipe`'s
+  `is_installed` and the polybar, alacritty and projectMSDL recipes' dependency checks.
+
 ## [0.4.2] - 2026-11-28
 
 ### Changed

@@ -68,8 +68,9 @@ manifest_rows() {
 apt_missing() {
   local pkg status
   for pkg in "$@"; do
-    status=$(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null)
-    [[ $status == installed ]] || printf '%s\n' "$pkg"
+    # one line per architecture: a multiarch package (amd64 and i386) prints two
+    status=$(dpkg-query -W -f='${db:Status-Status}\n' "$pkg" 2>/dev/null)
+    grep -qx installed <<<"$status" || printf '%s\n' "$pkg"
   done
 }
 

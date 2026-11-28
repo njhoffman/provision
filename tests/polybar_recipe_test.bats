@@ -206,3 +206,34 @@ _recipe() {
   run bash -c 'source "$PROVISION_ROOT/recipes/polybar.sh"; pb_src'
   [ "$output" = "$HOME/ghq/github.com/polybar/polybar" ]
 }
+
+# _multiarch_dpkg: dpkg-query as it answers for a package installed for amd64
+# and i386, printing the format once per architecture
+_multiarch_dpkg() {
+  cat >"$TMP/stub/dpkg-query" <<'STUB'
+#!/usr/bin/env bash
+fmt=${2#-f=}
+fmt=${fmt//'${db:Status-Status}'/installed}
+printf "$fmt$fmt"
+STUB
+}
+
+@test "build deps: a package installed for two architectures is not missing" {
+  _multiarch_dpkg
+  run bash -c 'source "$PROVISION_ROOT/recipes/polybar.sh"; pb_build_deps'
+  [ "$status" -eq 0 ]
+  ! grep -q '^sudo apt-get' "$CALLS"
+}
+
+@test "apt_missing: a package installed for two architectures is not listed" {
+  _multiarch_dpkg
+  run bash -c 'source "$PROVISION_ROOT/lib/core.sh"; apt_missing libxcb1-dev'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "recipe: a multiarch apt package counts as installed" {
+  _multiarch_dpkg
+  run bash -c 'source <(sed -n "/^is_installed()/,/^}/p" "$PROVISION_ROOT/bin/recipe"); is_installed no-such-cmd apt libxcb1-dev'
+  [ "$status" -eq 0 ]
+}

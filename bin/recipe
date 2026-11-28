@@ -54,7 +54,8 @@ is_installed() {
       local pkg
       [[ $method == ppa ]] && source=${source#* }
       pkg=${source%% *}
-      [[ $(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null) == installed ]]
+      # one line per architecture: a multiarch package (amd64 and i386) prints two
+      dpkg-query -W -f='${db:Status-Status}\n' "$pkg" 2>/dev/null | grep -qx installed
       ;;
     flatpak) flatpak info "$source" >/dev/null 2>&1 ;;
     *) return 1 ;;

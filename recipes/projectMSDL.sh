@@ -89,7 +89,8 @@ install() {
 pm_build_deps() {
   local p missing=()
   for p in build-essential cmake ninja-build git libgl1-mesa-dev libsdl2-dev libpoco-dev libfreetype-dev; do
-    [[ $(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null) == installed ]] || missing+=("$p")
+    # one line per architecture: a multiarch package (amd64 and i386) prints two
+    dpkg-query -W -f='${db:Status-Status}\n' "$p" 2>/dev/null | grep -qx installed || missing+=("$p")
   done
   ((${#missing[@]} == 0)) || sudo apt-get install -y "${missing[@]}"
 }
