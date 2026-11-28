@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Audio keeps the CPU under load: link systemd/background.slice (heavy jobs,
-# CPUWeight=20: test-progress, bg.run), audio.slice (CPUWeight=1000) and
+# CPUWeight=50: test-progress, bg.run), audio.slice (CPUWeight=1000) and
 # audio-priority.service (moves each playback stream's process into audio.slice) into
 # ~/.config/systemd/user/, enable the service and (re)start it with the X session,
 # and give the audio daemons that are installed (AUDIO_SERVICES) a Slice=audio.slice

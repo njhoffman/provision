@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-11-27
+
+### Changed
+
+- `background.slice` (test suites through test-progress, `bg.run`) gets
+  CPUWeight and IOWeight 50 instead of 20: at loads of 25-40 with several
+  suites running, 20 starved timing-sensitive tests. Audio (`audio.slice`,
+  1000) still comes first. Hosts where the slice is linked pick it up with
+  `systemctl --user daemon-reload`.
+
 ## [0.3.2] - 2026-11-27
 
 ### Changed

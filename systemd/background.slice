@@ -1,9 +1,10 @@
-# Heavy jobs (test suites through test-progress, bg.run): a fifth of the default CPU and
-# I/O weight, so under load audio and the desktop get the CPU first. Linked into
-# ~/.config/systemd/user/ by deploy step `audio`.
+# Heavy jobs (test suites through test-progress, bg.run): half the default CPU and I/O
+# weight, so under load audio (audio.slice, 1000) and the desktop get the CPU first while
+# timing-sensitive tests still get enough of it. 20 starved them at loads of 25-40 with
+# several suites running at once. Linked into ~/.config/systemd/user/ by deploy step `audio`.
 [Unit]
 Description=Background jobs (low CPU and I/O weight)
 
 [Slice]
-CPUWeight=20
-IOWeight=20
+CPUWeight=50
+IOWeight=50
