@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-11-28
+
+### Changed
+
+- Recipes' `apt_repo` is deploy's `apt_repo_add` from `lib/core.sh` (bin/recipe's prelude
+  sources it), so steps and recipes add apt repositories the same way: the key fetched and
+  dearmored first, keyring and source installed with `install -D`. In recipes sudo may still
+  prompt; recipes also get `apt_repo_present` and the other core.sh helpers.
+
 ## [0.4.1] - 2026-11-28
 
 ### Fixed

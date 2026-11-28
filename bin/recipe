@@ -154,14 +154,14 @@ fetch() {
   RECIPE_TMP=${RECIPE_TMP:-$(mktemp -d)}
   cd "$RECIPE_TMP" && curl -fL --remote-name "$1" >&2 && basename "$1"
 }
-# apt_repo NAME KEY_URL "deb ... line with {keyring}": signed-by apt source
-apt_repo() {
-  local name=$1 key=$2 line=$3 keyring="/etc/apt/keyrings/$1.gpg"
-  sudo install -d -m 0755 /etc/apt/keyrings
-  curl -fsSL "$key" | gpg --dearmor | sudo tee "$keyring" >/dev/null
-  printf '%s\n' "${line//\{keyring\}/$keyring}" | sudo tee "/etc/apt/sources.list.d/$name.list" >/dev/null
-  sudo apt-get update
-}
+# deploy's helpers (lib/core.sh: has, apt_repo_add, apt_repo_present, ...), with an
+# as_root that lets sudo prompt: recipes run from a terminal, not behind deploy's
+# primed `sudo -n`
+. "$PROVISION_ROOT/lib/core.sh"
+as_root() { if ((EUID == 0)); then "$@"; else sudo "$@"; fi; }
+# apt_repo NAME KEY_URL "deb ... line with {keyring}": signed-by apt source, then
+# apt-get update (core.sh's apt_repo_add)
+apt_repo() { apt_repo_add "$@"; }
 desktop_entry() { mkdir -p ~/.local/share/applications && cat >~/.local/share/applications/"$1".desktop; }
 HELPERS
 }

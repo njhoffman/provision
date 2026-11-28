@@ -391,6 +391,31 @@ REC
   [ ! -e "$tmp" ]
 }
 
+@test "recipe install: apt_repo is core.sh's apt_repo_add, through a sudo that may prompt" {
+  _fixture
+  printf '#!/bin/sh\nfor a; do case $a in -o) o=1 ;; *) [ -n "$o" ] && { echo KEY >"$a"; o=; } ;; esac; done\n' >"$TMP/bin/curl"
+  printf '#!/bin/sh\nsed s/KEY/DEARMORED/\n' >"$TMP/bin/gpg"
+  # sudo: logs, then runs the command (no -n: recipes may prompt)
+  printf '#!/bin/sh\necho "sudo $*" >>"%s/sudo-called"\nexec "$@"\n' "$TMP" >"$TMP/bin/sudo"
+  printf '#!/bin/sh\necho "apt-get $*" >>"%s/sudo-called"\n' "$TMP" >"$TMP/bin/apt-get"
+  chmod +x "$TMP"/bin/*
+  export APT_KEYRINGS_DIR="$TMP/keyrings" APT_SOURCES_DIR="$TMP/sources"
+  cat >"$TMP/recipes/zz-recipe.sh" <<'REC'
+install() {
+  apt_repo demo https://k.example/key.asc "deb [signed-by={keyring}] https://repo.example/deb stable main"
+  apt_repo_present demo "deb [signed-by={keyring}] https://repo.example/deb stable main" && echo present
+}
+REC
+  run "$RECIPE" install -y zz-recipe
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [[ "$output" == *present* ]]
+  [ "$(cat "$TMP/keyrings/demo.gpg")" = DEARMORED ]
+  [ "$(cat "$TMP/sources/demo.list")" = "deb [signed-by=$TMP/keyrings/demo.gpg] https://repo.example/deb stable main" ]
+  grep -q "^sudo install -D -m 0644 .* $TMP/keyrings/demo.gpg$" "$TMP/sudo-called"
+  grep -qx 'sudo apt-get update' "$TMP/sudo-called"
+  ! grep -q '^sudo -n' "$TMP/sudo-called"
+}
+
 @test "recipe install: a failing recipe still removes RECIPE_TMP and fails" {
   _fixture
   printf 'install() { echo "tmp=$RECIPE_TMP"; false; }\n' >"$TMP/recipes/zz-recipe.sh"

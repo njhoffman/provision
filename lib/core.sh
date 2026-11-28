@@ -86,8 +86,8 @@ apt_install() {
 
 # Third-party apt repos, one signed-by source per NAME: the keyring is
 # $APT_KEYRINGS_DIR/NAME.gpg, the source $APT_SOURCES_DIR/NAME.list, and LINE
-# is the deb line with {keyring} where the keyring path goes. (bin/recipe has
-# its own apt_repo: recipes run interactively and let sudo prompt.)
+# is the deb line with {keyring} where the keyring path goes. bin/recipe gives
+# recipes these too, as apt_repo, with an as_root that lets sudo prompt.
 apt_repo_keyring() { printf '%s/%s.gpg' "${APT_KEYRINGS_DIR:-/etc/apt/keyrings}" "$1"; }
 apt_repo_file() { printf '%s/%s.list' "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}" "$1"; }
 

@@ -8,49 +8,6 @@ high, `(p2)` normal or `(p3)` low, and a category: `[bug]`, `[feature]`,
 
 Reviewed: 2026-11-28
 
-## 1. Extraction from ~/.shell/deploy
-
-The repo was split out of `~/.shell/deploy/`; the old tree still exists there
-and has diverged (both sides changed files).
-
-- [x] **First commit, version and tag.** (p1) [chore]
-  Fresh start (decided: one initial commit, no history import from the shell
-  repo). `VERSION` 0.1.0, commit, annotated tag `v0.1.0`; do not push.
-- [x] **Add a .gitignore.** (p1) [chore]
-  `tests/bats-helpers/` (cloned by `tests/setup.sh`) and `*.zwc` would be
-  committed otherwise; `docker/run-docker` already excludes both from its
-  build context.
-- [x] **Merge the shell provision-split branch.** (p1) [chore]
-  The shell side (commit ed2f193 on `provision-split`, worktree
-  `~/.shell-provision-split`) moves rc/, notes/ and provision/ into the shell
-  repo and turns deploy/ into forwarders. After the polybar session commits
-  0.143.0 on shell main: rebase the branch, move `deploy/recipes/polybar.sh`,
-  its catalog row and `tests/polybar_recipe_test.bats` here (test gets
-  `load helpers`, `$PROVISION_ROOT/bin/recipe`, `$PROVISION_ROOT/recipes/`),
-  delete them from shell, bump shell to 0.144.0, fast-forward main, tag,
-  remove the worktree and branch. Never `git stash` in ~/.shell.
-- [x] **Drop the deploy/templates compat link in shell.** (p3) [chore]
-  One release after the merge, once every host has relinked its rc files to
-  `~/.shell/rc/` on a deploy. Unblocked 2026-11-27: charon and minerva both
-  link `~/.shell/rc/` now (theseus will on its first deploy). Done in shell
-  0.147.0. Left: `deploy/systemd` (shell 0.146.2), once no host's units link
-  through `~/.shell/deploy/systemd/` (see the next item).
-  theseus links `rc/` directly on its first deploy.
-- [ ] **Drop the deploy/systemd compat link in shell.** (p3) [chore]
-  shell 0.146.2 links `deploy/systemd -> ../../git/provision/systemd` so user
-  units linked before the split keep resolving. charon's units link provision
-  directly (2026-11-27). Check minerva with `find ~/.config/systemd/user -type l
-  -lname '*/.shell/deploy/*'` (empty there on 2026-11-27); when every host is
-  clear, remove it and its contract test in the shell repo.
-- [x] **Stale "~/.shell/deploy" strings in installed files.** (p3) [chore]
-  `steps/65-sudoers.sh:16` and `steps/67-earlyoom.sh:26` write
-  `# Installed by ~/.shell/deploy (...)` headers into /etc. Change to
-  `provision`; check whether the steps compare file contents (a header change
-  would then rewrite every host's file once, which is fine but worth knowing).
-- [x] **bin/scan-deps still excludes $root/deploy.** (p3) [refactor]
-  `bin/scan-deps:21` skips `$root/deploy/*` of the shell tree; harmless once
-  the old tree is gone, then drop the exclusion.
-
 ## 2. minerva handoff (2026-11-27)
 
 State when handed off from charon: provision 0.3.2 and shell 0.146.0 on
@@ -112,7 +69,8 @@ enables its user unit on full-tier graphical hosts.
   exists, and `systemctl --user status sunshine` runs under i3 (it is
   WantedBy=graphical-session.target, which xsession.target binds). Pair a
   Moonlight client through the web UI on :47990.
-- [ ] **One apt_repo for steps and recipes.** (p3) [refactor]
+- [x] **One apt_repo for steps and recipes.** (p3) [refactor] Done 2026-11-28 (0.4.2):
+  the recipe prelude sources core.sh, with an `as_root` that lets sudo prompt.
   `bin/recipe`'s prelude has its own `apt_repo` (plain sudo, may prompt) next
   to `apt_repo_add` in `lib/core.sh` (sudo -n via as_root). Recipes could
   source core.sh's version with an `as_root` that allows a prompt.
@@ -134,6 +92,47 @@ enables its user unit on full-tier graphical hosts.
   unit's script is newer than its `ActiveEnterTimestamp`.
 
 ## Completed
+
+### Extraction from ~/.shell/deploy (completed 2026-11-28)
+
+- [x] **First commit, version and tag.** (p1) [chore]
+  Fresh start (decided: one initial commit, no history import from the shell
+  repo). `VERSION` 0.1.0, commit, annotated tag `v0.1.0`; do not push.
+- [x] **Add a .gitignore.** (p1) [chore]
+  `tests/bats-helpers/` (cloned by `tests/setup.sh`) and `*.zwc` would be
+  committed otherwise; `docker/run-docker` already excludes both from its
+  build context.
+- [x] **Merge the shell provision-split branch.** (p1) [chore]
+  The shell side (commit ed2f193 on `provision-split`, worktree
+  `~/.shell-provision-split`) moves rc/, notes/ and provision/ into the shell
+  repo and turns deploy/ into forwarders. After the polybar session commits
+  0.143.0 on shell main: rebase the branch, move `deploy/recipes/polybar.sh`,
+  its catalog row and `tests/polybar_recipe_test.bats` here (test gets
+  `load helpers`, `$PROVISION_ROOT/bin/recipe`, `$PROVISION_ROOT/recipes/`),
+  delete them from shell, bump shell to 0.144.0, fast-forward main, tag,
+  remove the worktree and branch. Never `git stash` in ~/.shell.
+- [x] **Drop the deploy/templates compat link in shell.** (p3) [chore]
+  One release after the merge, once every host has relinked its rc files to
+  `~/.shell/rc/` on a deploy. Unblocked 2026-11-27: charon and minerva both
+  link `~/.shell/rc/` now (theseus will on its first deploy). Done in shell
+  0.147.0. Left: `deploy/systemd` (shell 0.146.2), once no host's units link
+  through `~/.shell/deploy/systemd/` (see the next item).
+  theseus links `rc/` directly on its first deploy.
+- [x] **Drop the deploy/systemd compat link in shell.** (p3) [chore] Done 2026-11-28
+  (shell 0.152.0): minerva and charon clear; theseus never linked through it.
+  shell 0.146.2 links `deploy/systemd -> ../../git/provision/systemd` so user
+  units linked before the split keep resolving. charon's units link provision
+  directly (2026-11-27). Check minerva with `find ~/.config/systemd/user -type l
+  -lname '*/.shell/deploy/*'` (empty there on 2026-11-27); when every host is
+  clear, remove it and its contract test in the shell repo.
+- [x] **Stale "~/.shell/deploy" strings in installed files.** (p3) [chore]
+  `steps/65-sudoers.sh:16` and `steps/67-earlyoom.sh:26` write
+  `# Installed by ~/.shell/deploy (...)` headers into /etc. Change to
+  `provision`; check whether the steps compare file contents (a header change
+  would then rewrite every host's file once, which is fine but worth knowing).
+- [x] **bin/scan-deps still excludes $root/deploy.** (p3) [refactor]
+  `bin/scan-deps:21` skips `$root/deploy/*` of the shell tree; harmless once
+  the old tree is gone, then drop the exclusion.
 
 ### Testing (completed 2026-11-27)
 
