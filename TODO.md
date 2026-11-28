@@ -20,7 +20,7 @@ and has diverged (both sides changed files).
   `tests/bats-helpers/` (cloned by `tests/setup.sh`) and `*.zwc` would be
   committed otherwise; `docker/run-docker` already excludes both from its
   build context.
-- [ ] **Merge the shell provision-split branch.** (p1) [chore]
+- [x] **Merge the shell provision-split branch.** (p1) [chore]
   The shell side (commit ed2f193 on `provision-split`, worktree
   `~/.shell-provision-split`) moves rc/, notes/ and provision/ into the shell
   repo and turns deploy/ into forwarders. After the polybar session commits
