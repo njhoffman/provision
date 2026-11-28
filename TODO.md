@@ -82,17 +82,18 @@ enables its user unit on full-tier graphical hosts.
   without parallel runs for hours. Find what each test waits on (a network
   fetch or a timeout in the stubs) and stub it out.
 
-## 4. Deploy re-runs
+## Completed
 
-- [ ] **Unit steps restart their services on every deploy.** (p3) [bug]
+### Deploy re-runs (completed 2026-11-28)
+
+- [x] **Unit steps restart their services on every deploy.** (p3) [bug] Done 2026-11-28 (0.4.4):
+  `user_unit_refresh` restarts only for a new link, a changed unit file or newer code.
   `steps/76-clipd.sh:47`, `steps/76-kdeconnect.sh:48` and `steps/77-audio.sh:74`
   restart their units whenever `xsession.target` is active, even when nothing
   changed, so every re-run plans six restarts (against "check before changing").
   Possibly on purpose: the daemons run code from `~/.shell`, and a deploy after a
   pull should pick it up. Proposal: restart only when a link changed or the
   unit's script is newer than its `ActiveEnterTimestamp`.
-
-## Completed
 
 ### Extraction from ~/.shell/deploy (completed 2026-11-28)
 

@@ -502,3 +502,64 @@ repo_link() {
   [[ -d $dir ]] || return 0
   mkdir -p "${link%/*}" && ln -s "$dir" "$link" && ui_changed "$label" "-> ${dir/#$HOME/\~}"
 }
+
+# user_unit_stale UNIT [CHANGED]: why running user UNIT needs a restart, or nothing
+# when it is up to date. CHANGED=1: its link was made this run. Otherwise its unit
+# file changed (NeedDaemonReload, or newer than the unit's start), or its code did:
+# the ExecStart program, or every file of the tool package it links into
+# (scripts/tools/NAME/), newer than the start. Bytecode (__pycache__, *.pyc, *.zwc)
+# does not count: a daemon writes it after it starts. No start time (systemd
+# without --timestamp=unix) counts as up to date.
+user_unit_stale() {
+  local unit=$1 changed=${2:-0} props start frag path target
+  if ((changed)); then
+    echo "link changed"
+    return 0
+  fi
+  props=$(systemctl --user show "$unit" -p ActiveEnterTimestamp -p NeedDaemonReload \
+    -p FragmentPath -p ExecStart --timestamp=unix 2>/dev/null) || return 0
+  start=$(sed -n 's/^ActiveEnterTimestamp=@\([0-9][0-9]*\).*/\1/p' <<<"$props")
+  [[ -n $start ]] || return 0
+  if grep -qx 'NeedDaemonReload=yes' <<<"$props"; then
+    echo "unit file changed"
+    return 0
+  fi
+  frag=$(sed -n 's/^FragmentPath=//p' <<<"$props")
+  if [[ -n $frag && -e $frag ]] && (($(stat -L -c %Y "$frag") > start)); then
+    echo "unit file changed"
+    return 0
+  fi
+  path=$(sed -n 's/^ExecStart={ path=\([^ ;]*\).*/\1/p' <<<"$props" | head -n 1)
+  [[ -n $path && -e $path ]] || return 0
+  target=$(readlink -f "$path")
+  if [[ $target != "$path" ]]; then
+    # a link into a tool package: any of its files
+    [[ -n $(find "${target%/*}" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' \
+      ! -name '*.zwc' -newermt "@$start" -print -quit 2>/dev/null) ]] && echo "code changed"
+  elif (($(stat -c %Y "$target") > start)); then
+    echo "code changed"
+  fi
+  return 0
+}
+
+# user_unit_refresh UNIT [CHANGED]: with the X session up, start user UNIT when it
+# is not running, restart it when user_unit_stale gives a reason (reloading systemd
+# first for a changed unit file), else report it running. Nothing outside an X
+# session: the units start with xsession.target.
+user_unit_refresh() {
+  local unit=$1 changed=${2:-0} why
+  systemctl --user is-active -q xsession.target 2>/dev/null || return 0
+  if ! systemctl --user is-active -q "$unit" 2>/dev/null; then
+    ui_run "start $unit" systemctl --user start "$unit"
+    return
+  fi
+  why=$(user_unit_stale "$unit" "$changed")
+  if [[ -z $why ]]; then
+    ui_present "$unit" "running, up to date"
+    return 0
+  fi
+  if [[ $why == "unit file changed" ]] && ((!DRY_RUN)); then
+    systemctl --user daemon-reload || return 1
+  fi
+  ui_run "restart $unit ($why)" systemctl --user restart "$unit"
+}

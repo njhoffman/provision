@@ -1223,7 +1223,7 @@ EOS
   [ ! -e "$TMP_HOME/.config/systemd/user/kdeconnect.service" ]
 }
 
-@test "kdeconnect step: links all four units, enables all but the timer's service; second run changes nothing" {
+@test "kdeconnect step: links all four units, enables all but the timer's service, restarts the new links; second run changes nothing" {
   mkdir -p "$TMP_HOME/bin"
   # is-enabled / enable per unit (the last argument)
   printf '#!/bin/sh\necho "$*" >>"%s/systemctl.log"\nfor u; do :; done\ncase "$*" in *is-enabled*) [ -e "%s/enabled-$u" ];; *" enable "*) touch "%s/enabled-$u";; esac\n' \
@@ -1239,10 +1239,14 @@ EOS
   grep -q 'enable kdeconnect.service' "$TMP_HOME/systemctl.log"
   grep -q 'enable kdeconnect-watchdog.timer' "$TMP_HOME/systemctl.log"
   ! grep -q 'enable kdeconnect-watchdog.service' "$TMP_HOME/systemctl.log"
+  # the stub's units are all active: the ones just linked are restarted
+  grep -qx -- '--user restart kdeconnect.service' "$TMP_HOME/systemctl.log"
+  : >"$TMP_HOME/systemctl.log"
   run _lib "$go"
   [ "$status" -eq 0 ]
   [[ "$output" =~ "linked" ]]
-  [ "$(grep -c 'daemon-reload' "$TMP_HOME/systemctl.log")" -eq 4 ]
+  [[ "$output" =~ "running, up to date" ]]
+  ! grep -qE 'restart|daemon-reload' "$TMP_HOME/systemctl.log"
 }
 
 @test "kdeconnect step: units start with the X session and take over from an app-started daemon" {
@@ -1283,6 +1287,116 @@ EOS
   [[ "$output" =~ "linked" ]]
   [ "$(grep -c 'daemon-reload' "$TMP_HOME/systemctl.log")" -eq 4 ]
   [ "$(grep -c ' enable ' "$TMP_HOME/systemctl.log")" -eq 1 ]
+}
+
+# user_unit_refresh with a stub systemctl: $U/xsession and $U/active-UNIT mark what
+# is active, $U/show-UNIT is what `systemctl show` prints; calls are logged. The
+# unit started at 1000000000 (2001); files are dated around it with touch -d.
+_unit_fixture() {
+  U="$TMP_HOME/u"
+  mkdir -p "$U" "$TMP_HOME/bin" "$TMP_HOME/pkg/__pycache__"
+  cat >"$TMP_HOME/bin/systemctl" <<S
+#!/bin/sh
+echo "\$*" >>"$U/log"
+for u; do :; done
+case "\$*" in
+  *"is-active -q xsession.target") [ -e "$U/xsession" ] ;;
+  *"is-active -q "*) [ -e "$U/active-\$u" ] ;;
+  *" show "*) cat "$U/show-\$3" 2>/dev/null ;;
+esac
+S
+  chmod +x "$TMP_HOME/bin/systemctl"
+  : >"$U/log"
+  touch "$U/xsession" "$U/active-demo.service"
+  # demo.service runs bin/demo, a link into the package pkg/ (tool-style)
+  printf '[Service]\n' >"$TMP_HOME/demo.service"
+  printf '#!/bin/sh\n' >"$TMP_HOME/pkg/demo"
+  : >"$TMP_HOME/pkg/lib.py"
+  ln -s "$TMP_HOME/pkg/demo" "$TMP_HOME/bin/demo"
+  # plain.service runs a script that is no link
+  printf '#!/bin/sh\n' >"$TMP_HOME/plain"
+  touch -d @999999000 "$TMP_HOME/demo.service" "$TMP_HOME/pkg/demo" "$TMP_HOME/pkg/lib.py" "$TMP_HOME/plain"
+  _show demo.service "$TMP_HOME/bin/demo"
+}
+
+# _show UNIT EXEC [NEED_RELOAD]: what systemctl show prints for UNIT
+_show() {
+  printf 'ActiveEnterTimestamp=@1000000000\nNeedDaemonReload=%s\nFragmentPath=%s\nExecStart={ path=%s ; argv[]=%s daemon ; ignore_errors=no }\n' \
+    "${3:-no}" "$TMP_HOME/demo.service" "$2" "$2" >"$U/show-$1"
+}
+
+_refresh() {
+  run _lib "export PATH='$TMP_HOME/bin':\$PATH; user_unit_refresh $*"
+}
+
+@test "user_unit_refresh: a running, unchanged unit is left alone; outside an X session nothing runs" {
+  _unit_fixture
+  # bytecode the daemon wrote after it started does not count
+  : >"$TMP_HOME/pkg/__pycache__/lib.cpython-314.pyc"
+  _refresh demo.service
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [[ "$output" == *"demo.service"*"running, up to date"* ]]
+  ! grep -qE 'restart|start demo|daemon-reload' "$U/log"
+  rm "$U/xsession"
+  : >"$U/log"
+  _refresh demo.service 1
+  [ "$status" -eq 0 ]
+  ! grep -qE 'show|restart|start' "$U/log"
+}
+
+@test "user_unit_refresh: a unit that is not running is started" {
+  _unit_fixture
+  rm "$U/active-demo.service"
+  _refresh demo.service
+  [ "$status" -eq 0 ]
+  grep -qx -- '--user start demo.service' "$U/log"
+  ! grep -q 'restart' "$U/log"
+}
+
+@test "user_unit_refresh: restarts when the link changed, the code changed or the unit file did" {
+  _unit_fixture
+  _refresh demo.service 1
+  [[ "$output" == *"restart demo.service (link changed)"* ]]
+  grep -qx -- '--user restart demo.service' "$U/log"
+  # any file of the package the ExecStart link points into
+  : >"$U/log"
+  touch -d @1000000500 "$TMP_HOME/pkg/lib.py"
+  _refresh demo.service
+  [[ "$output" == *"(code changed)"* ]]
+  grep -qx -- '--user restart demo.service' "$U/log"
+  # a plain script: the script itself
+  : >"$U/log"
+  _show plain.service "$TMP_HOME/plain"
+  touch "$U/active-plain.service"
+  _refresh plain.service
+  [[ "$output" == *"running, up to date"* ]]
+  touch -d @1000000500 "$TMP_HOME/plain"
+  _refresh plain.service
+  [[ "$output" == *"restart plain.service (code changed)"* ]]
+  # the unit file: newer than the start, or systemd says it needs a reload (reloaded first)
+  : >"$U/log"
+  _show demo.service "$TMP_HOME/bin/demo" yes
+  touch -d @999999000 "$TMP_HOME/pkg/lib.py"
+  _refresh demo.service
+  [[ "$output" == *"(unit file changed)"* ]]
+  [ "$(grep -E 'daemon-reload|restart' "$U/log" | tr '\n' ' ')" = "--user daemon-reload --user restart demo.service " ]
+  : >"$U/log"
+  _show demo.service "$TMP_HOME/bin/demo"
+  touch -d @1000000500 "$TMP_HOME/demo.service"
+  _refresh demo.service
+  [[ "$output" == *"(unit file changed)"* ]]
+}
+
+@test "user_unit_refresh: a dry run plans the restart and runs nothing; no start time counts as up to date" {
+  _unit_fixture
+  touch -d @1000000500 "$TMP_HOME/pkg/lib.py"
+  run _lib "DRY_RUN=1; export PATH='$TMP_HOME/bin':\$PATH; user_unit_refresh demo.service"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"restart demo.service (code changed)"*"would run"* ]]
+  ! grep -qE -- '--user (restart|daemon-reload)' "$U/log"
+  sed -i 's/^ActiveEnterTimestamp=.*/ActiveEnterTimestamp=/' "$U/show-demo.service"
+  _refresh demo.service
+  [[ "$output" == *"running, up to date"* ]]
 }
 
 @test "audio step: a user's own copy of a daemon's unit gets the drop-in too" {

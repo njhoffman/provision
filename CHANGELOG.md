@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-11-28
+
+### Fixed
+
+- Re-running deploy no longer restarts clipd, KDE Connect (its daemon, resume service and
+  watchdog timer) and audio-priority every time. In an X session each unit is started when it
+  is not running, and restarted only when its link was made this run, its unit file changed,
+  or its code is newer than its start: the program it runs, or every file of the
+  `scripts/tools/NAME/` package that program links into (bytecode such as `__pycache__` does
+  not count). The reason shows beside the restart, and an unchanged unit shows as "running,
+  up to date". The shared helper is `user_unit_refresh` in `lib/core.sh`.
+
 ## [0.4.3] - 2026-11-28
 
 ### Fixed

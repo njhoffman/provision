@@ -2,7 +2,8 @@
 # Audio keeps the CPU under load: link systemd/background.slice (heavy jobs,
 # CPUWeight=50: test-progress, bg.run), audio.slice (CPUWeight=1000) and
 # audio-priority.service (moves each playback stream's process into audio.slice) into
-# ~/.config/systemd/user/, enable the service and (re)start it with the X session,
+# ~/.config/systemd/user/, enable the service and start it with the X session
+# (restarted only when its link, unit file or code changed: user_unit_refresh),
 # and give the audio daemons that are installed (AUDIO_SERVICES) a Slice=audio.slice
 # drop-in, effective at their next start (a playing daemon is not restarted).
 # Desktop hosts only.
@@ -52,10 +53,13 @@ step_run() {
     return 0
   fi
 
-  local rc=0 unit dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+  local rc=0 linked=0 unit dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
   local -a AUDIO_UNIT_DIRS system_dirs
   read -ra system_dirs <<<"${AUDIO_SYSTEM_UNIT_DIRS:-/etc/systemd/user /usr/lib/systemd/user /usr/local/lib/systemd/user}"
   AUDIO_UNIT_DIRS=("$dir" "${system_dirs[@]}")
+  # audio-priority.service linked this run: restart it below
+  [[ -L $dir/audio-priority.service && $(readlink "$dir/audio-priority.service") == "$DEPLOY_ROOT/systemd/audio-priority.service" ]] ||
+    ((DRY_RUN)) || linked=1
   for unit in background.slice audio.slice audio-priority.service; do
     __audio_link "$DEPLOY_ROOT/systemd/$unit" "$dir/$unit" "~/.config/systemd/user/$unit" || rc=1
   done
@@ -71,8 +75,6 @@ step_run() {
   else
     ui_run "enable audio-priority.service" systemctl --user enable audio-priority.service || rc=1
   fi
-  if systemctl --user is-active -q xsession.target 2>/dev/null; then
-    ui_run "restart audio-priority.service" systemctl --user restart audio-priority.service || rc=1
-  fi
+  user_unit_refresh audio-priority.service "$linked" || rc=1
   return "$rc"
 }
