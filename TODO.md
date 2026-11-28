@@ -51,7 +51,7 @@ a password (run sudo steps from a terminal, not from Claude), and
 `/usr/local/bin/polybar` (the broken 2023 build) is already gone.
 
 - [x] **Settle minerva's uncommitted work before pulling.** (p1) [chore] Done 2026-11-27:
-  provision 0.3.2, shell 0.145.4 (both rebased on the remotes), nvim 0.38.6, systemd 0.6.3.
+  provision 0.3.5 (renumbered from a local 0.3.2), shell 0.145.4, nvim 0.38.6, systemd 0.6.3.
   A minerva session left, uncommitted: `~/.shell/zsh/completions/sources.tsv`
   drops the three vectorcode rows; provision's `manifest/packages.tsv` adds
   `mpDris2` (mpdris2) and `fwupdmgr` (fwupd), and `manifest/toolsets/uv.list`
@@ -61,6 +61,17 @@ a password (run sudo steps from a terminal, not from Claude), and
   suite), then `git pull --rebase` both: minerva was at shell 0.145.1 and
   provision 0.3.0 (both have moved on since: shell 0.146.0, provision 0.3.2).
   Never `git stash` in ~/.shell.
+- [ ] **Relink minerva's systemd user units.** (p1) [bug]
+  minerva's user units (clipd, xremap, notify-daemon, kdeconnect, powerd,
+  audio-priority, zsh-complete-refresh, both slices, the mpd/soloist/spotifyd
+  audio drop-ins) link into `~/.shell/deploy/systemd/`, gone since shell
+  0.144.0; shell 0.146.2's `deploy/systemd` compat link resolves them again
+  after the pull. Then relink properly: `deploy --only
+  audio,clipd,kdeconnect,notify,zsh-complete-refresh,power` (restarts those
+  units), and xremap's step (sudo) from a terminal. Do not use `systemctl
+  reenable` on these: its disable half deletes the unit links themselves
+  (they are symlinks), as happened on charon. Check with
+  `find ~/.config/systemd/user -type l -lname '*/.shell/deploy/*'` (empty).
 - [ ] **Relink minerva's rc files to ~/.shell/rc.** (p2) [chore]
   `~/.zshrc` still points at `~/.shell/deploy/templates/zshrc`. After the
   pull: `~/git/provision/deploy --only rc --dry-run`, then without
