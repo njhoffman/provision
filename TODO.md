@@ -31,7 +31,9 @@ and has diverged (both sides changed files).
   remove the worktree and branch. Never `git stash` in ~/.shell.
 - [ ] **Drop the deploy/templates compat link in shell.** (p3) [chore]
   One release after the merge, once every host has relinked its rc files to
-  `~/.shell/rc/` on a deploy.
+  `~/.shell/rc/` on a deploy. Blocked on charon and minerva (both still link
+  `~/.zshrc` etc. through `~/.shell/deploy/templates/`; see 2. minerva).
+  theseus links `rc/` directly on its first deploy.
 - [x] **Stale "~/.shell/deploy" strings in installed files.** (p3) [chore]
   `steps/65-sudoers.sh:16` and `steps/67-earlyoom.sh:26` write
   `# Installed by ~/.shell/deploy (...)` headers into /etc. Change to
@@ -41,7 +43,42 @@ and has diverged (both sides changed files).
   `bin/scan-deps:21` skips `$root/deploy/*` of the shell tree; harmless once
   the old tree is gone, then drop the exclusion.
 
-## 2. Testing
+## 2. minerva handoff (2026-11-27)
+
+State when handed off from charon: provision 0.3.1 and shell 0.145.3 are
+pushed (tags and releases in sync). minerva runs Ubuntu 26.04.1, sudo needs
+a password (run sudo steps from a terminal, not from Claude), and
+`/usr/local/bin/polybar` (the broken 2023 build) is already gone.
+
+- [ ] **Settle minerva's uncommitted work before pulling.** (p1) [chore]
+  A minerva session left, uncommitted: `~/.shell/zsh/completions/sources.tsv`
+  drops the three vectorcode rows; provision's `manifest/packages.tsv` adds
+  `mpDris2` (mpdris2) and `fwupdmgr` (fwupd), and `manifest/toolsets/uv.list`
+  drops chromadb and vectorcode. `~/.shell` also has one local commit,
+  020ad6f (TODO: log and config scan after the 26.04 upgrade). Commit each in
+  its repo (provision: patch bump, CHANGELOG entry; run `just lint` and the
+  suite), then `git pull --rebase` both: shell is 2 behind (0.145.2,
+  0.145.3), provision 1 behind (0.3.1). Never `git stash` in ~/.shell.
+- [ ] **Relink minerva's rc files to ~/.shell/rc.** (p2) [chore]
+  `~/.zshrc` still points at `~/.shell/deploy/templates/zshrc`. After the
+  pull: `~/git/provision/deploy --only rc --dry-run`, then without
+  `--dry-run` (no sudo needed). It backs up and relinks the seven rc files
+  and removes the old `~/bin -> scripts/` link (scripts/ is on PATH). Open a
+  new shell to check. Same on charon; then the compat link item above can go.
+- [ ] **Build the polybar fork on minerva.** (p2) [feature]
+  `recipe install polybar` (or `polybar.update`): builds njhoffman/polybar
+  master into `~/.local`. Its apt build dependencies need sudo, so run it
+  from a terminal. Owned by the polybar session on charon until it confirms
+  the build there; check its TODO notes first.
+- [ ] **Add the SHELL_REPO_TOKEN secret for CI.** (p2) [chore]
+  CI's test job fails at the shell checkout without it (lint passes since
+  0.3.1). Create a fine-grained token with Contents: read on njhoffman/shell
+  and add it in provision's repository secrets; then re-run the latest run
+  (`gh run rerun --failed`).
+
+## Completed
+
+### Testing (completed 2026-11-27)
 
 - [x] **Add a test entry point.** (p2) [test]
   README documents `~/.shell/tests/run`; this repo has no runner, justfile or
@@ -69,8 +106,6 @@ and has diverged (both sides changed files).
   No GitHub Actions. A workflow running bats + shellcheck on push (docker
   run-docker is probably too slow/flaky for every push) would catch
   regressions before a host deploy does.
-
-## Completed
 
 ### Documentation (completed 2026-11-27)
 
