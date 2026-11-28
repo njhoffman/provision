@@ -74,6 +74,7 @@ bat				minimal	apt	bat			batcat
 jq				minimal	apt	jq			-
 direnv				minimal	apt	direnv			-
 bats				minimal	apt	bats			-
+parallel			full	apt	parallel		-
 fzf				minimal	gh	junegunn/fzf		fzf-[0-9.]+-linux_{arch}\.tar\.gz
 lsd				minimal	gh	lsd-rs/lsd		lsd-v[0-9.]+-{arch}-unknown-linux-gnu\.tar\.gz
 nvim				minimal	gh-opt	neovim/neovim		nvim-linux-{arch}\.tar\.gz
@@ -88,6 +89,7 @@ trash				full	apt	trash-cli		-
 fc-cache			full	apt	fontconfig		-
 xclip				full	apt	xclip			-
 kdeconnect-cli			full	apt	kdeconnect		-	nowsl
+xbanish				full	apt	xbanish			-	nowsl
 gdbus				full	apt	libglib2.0-bin		-	nowsl
 -				full	apt	python3-xlib		-	nowsl
 -				full	apt	python3-pyte		-

@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-11-28
+
+### Added
+
+- `xbanish` (full tier, not under WSL): i3 starts it at login, and `just test` in the i3 config failed on a host
+  without it.
+- `parallel` (full tier): GNU parallel, which `just test` here uses for `bats --jobs`; without it the suite runs one
+  test at a time.
+
 ## [0.3.5] - 2026-11-27
 
 ### Added
