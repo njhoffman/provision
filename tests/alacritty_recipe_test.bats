@@ -53,14 +53,13 @@ STUB
   # no alacritty but the sandbox's: the host's own would count as installed. A
   # directory holding one is replaced by links to everything else in it, since
   # it may be /usr/bin (apt's alacritty) with rm, chmod and git beside it.
-  local dir clean='' n=0 f
+  local dir clean='' n=0
   while read -r -d: dir; do
     if [[ -x $dir/alacritty ]]; then
       n=$((n + 1))
       mkdir -p "$TMP/path$n"
-      for f in "$dir"/*; do
-        [[ ${f##*/} == alacritty ]] || ln -s "$f" "$TMP/path$n/"
-      done
+      # one ln for the whole directory, not one per file: /usr/bin holds thousands
+      ln -s "$dir"/* "$TMP/path$n/" && rm "$TMP/path$n/alacritty"
       clean+=$TMP/path$n:
     else
       clean+=$dir:

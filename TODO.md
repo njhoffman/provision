@@ -116,7 +116,8 @@ enables its user unit on full-tier graphical hosts.
   `bin/recipe`'s prelude has its own `apt_repo` (plain sudo, may prompt) next
   to `apt_repo_add` in `lib/core.sh` (sudo -n via as_root). Recipes could
   source core.sh's version with an `as_root` that allows a prompt.
-- [ ] **alacritty recipe tests take about a minute each.** (p3) [perf]
+- [x] **alacritty recipe tests take about a minute each.** (p3) [perf] Done 2026-11-28 (0.4.1):
+  setup linked `/usr/bin` file by file (one `ln` each); one `ln` per directory now, 49 s -> 1 s.
   `tests/alacritty_recipe_test.bats`: tests 1-16 took 55-60 s apiece on
   minerva (2026-11-28, serial: no GNU parallel there yet), so a full `just test`
   without parallel runs for hours. Find what each test waits on (a network

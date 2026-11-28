@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-28
+
+### Fixed
+
+- `tests/alacritty_recipe_test.bats` runs in seconds instead of about a minute per test. Its
+  setup hid the host's alacritty by linking every other file in `/usr/bin` one `ln` at a
+  time (thousands of processes per test); it now links each directory with a single `ln`.
+
 ## [0.4.0] - 2026-11-28
 
 ### Added
