@@ -1,2 +1,4 @@
 tests/bats-helpers/
 *.zwc
+__pycache__/
+*.pyc

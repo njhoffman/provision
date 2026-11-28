@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-11-27
+
+### Fixed
+
+- `tools/recipe/__pycache__/check.cpython-314.pyc` was committed by the initial
+  import; any host that ran the recipe checker got a modified tracked file
+  that blocked `git pull`. It is untracked now and `__pycache__/` and `*.pyc`
+  are ignored.
+
 ## [0.3.3] - 2026-11-27
 
 ### Changed
