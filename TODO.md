@@ -69,7 +69,8 @@ a password (run sudo steps from a terminal, not from Claude), and
   suite), then `git pull --rebase` both: minerva was at shell 0.145.1 and
   provision 0.3.0 (both have moved on since: shell 0.146.0, provision 0.3.2).
   Never `git stash` in ~/.shell.
-- [ ] **Relink minerva's systemd user units.** (p1) [bug]
+- [x] **Relink minerva's systemd user units.** (p1) [bug] Done 2026-11-28: no unit links
+  through `~/.shell/deploy/`, none broken; a dry run finds every unit linked and enabled.
   minerva's user units (clipd, xremap, notify-daemon, kdeconnect, powerd,
   audio-priority, zsh-complete-refresh, both slices, the mpd/soloist/spotifyd
   audio drop-ins) link into `~/.shell/deploy/systemd/`, gone since shell
@@ -87,7 +88,8 @@ a password (run sudo steps from a terminal, not from Claude), and
   and removes the old `~/bin -> scripts/` link (scripts/ is on PATH). Open a
   new shell to check. charon is done (2026-11-27); then the compat link item
   above can go.
-- [ ] **Build the polybar fork on minerva.** (p2) [feature]
+- [x] **Build the polybar fork on minerva.** (p2) [feature] Done 2026-11-28:
+  `~/.local/bin/polybar` is v3.7.2-nh.27 (built 03:38).
   `recipe install polybar` (or `polybar.update`): builds njhoffman/polybar
   master into `~/.local`. Its apt build dependencies need sudo, so run it
   from a terminal. Owned by the polybar session on charon until it confirms
@@ -119,6 +121,16 @@ enables its user unit on full-tier graphical hosts.
   minerva (2026-11-28, serial: no GNU parallel there yet), so a full `just test`
   without parallel runs for hours. Find what each test waits on (a network
   fetch or a timeout in the stubs) and stub it out.
+
+## 4. Deploy re-runs
+
+- [ ] **Unit steps restart their services on every deploy.** (p3) [bug]
+  `steps/76-clipd.sh:47`, `steps/76-kdeconnect.sh:48` and `steps/77-audio.sh:74`
+  restart their units whenever `xsession.target` is active, even when nothing
+  changed, so every re-run plans six restarts (against "check before changing").
+  Possibly on purpose: the daemons run code from `~/.shell`, and a deploy after a
+  pull should pick it up. Proposal: restart only when a link changed or the
+  unit's script is newer than its `ActiveEnterTimestamp`.
 
 ## Completed
 
