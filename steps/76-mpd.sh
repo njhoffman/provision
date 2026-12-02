@@ -2,8 +2,9 @@
 # mpd as the user's own service (packages.tsv installs the apt package): the
 # package's system mpd.service and mpd.socket are masked so they cannot hold
 # port 6600; ~/.local/bin/mpd, which the dotfiles' user unit runs, links to the
-# package's binary unless something is there already (a source build, as on
-# charon); the directories mpd.conf writes to exist; the user unit is enabled
+# package's binary unless something is there already (a source build: one
+# linked against the libraries of its day stops starting when an upgrade
+# removes them, as charon's did on 2026-11-27); the directories mpd.conf writes to exist; the user unit is enabled
 # and running. Every run checks each part and changes only what is missing.
 # Not under WSL.
 

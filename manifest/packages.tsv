@@ -188,6 +188,7 @@ git-open			full	pnpm	git-open		-
 git-recent			full	pnpm	git-recent		-
 git-recall			full	pnpm	git-recall		-
 diff-so-fancy			full	pnpm	diff-so-fancy		-
+ruff				full	uv	ruff			-
 batgrep.sh,batdiff.sh,batman.sh,batpipe.sh,batwatch.sh,prettybat.sh	full	ghq	eth-p/bat-extras	src/batgrep.sh,src/batdiff.sh,src/batman.sh,src/batpipe.sh,src/batwatch.sh,src/prettybat.sh
 xpanes,tmux-xpanes		full	ghq	greymd/tmux-xpanes	bin/xpanes,bin/tmux-xpanes
 hr				full	ghq	LuRsT/hr		hr

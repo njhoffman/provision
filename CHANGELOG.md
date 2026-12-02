@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- `ruff` (the Python linter) in the full tier, installed with `uv tool install`: the first `uv` row in the
+  manifest. Polybar's `./check.sh` skipped its lint on hosts without it.
+
+### Changed
+
+- The mpd step's notes say why the `~/.local/bin/mpd` link to the package's binary is the default: a source
+  build stops starting when an upgrade removes the libraries it was linked against (charon's, 2026-11-27).
+
 ## [0.4.4] - 2026-11-28
 
 ### Fixed
