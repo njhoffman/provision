@@ -14,6 +14,7 @@ step_run() {
   _verify_commands || rc=1
   _verify_shell zsh || rc=1
   _verify_shell bash || rc=1
+  _verify_noninteractive || rc=1
   _verify_startup_time
   _verify_bats || rc=1
   return "$rc"
@@ -58,6 +59,48 @@ _verify_shell() {
     return 1
   fi
   ui_present "$sh startup" "no errors"
+}
+
+# Tools in ~/.local/bin also run from shells that are neither login nor
+# interactive: `ssh host cmd`, cron, units, hooks. Such a zsh has only the PATH
+# sshd gives it plus what ~/.zshenv adds, so every `#!/usr/bin/env NAME` tool
+# there must find NAME from that PATH. (minerva, 2026-12-03: ccstatusline's
+# node lives in pnpm's bin, which only profile.sh added, so `ssh minerva
+# ccstatusline` failed with "env: 'node': No such file or directory".)
+_verify_noninteractive() {
+  local dir=$HOME/.local/bin f line name label='non-interactive PATH'
+  if [[ ! -d $dir ]] || ! has zsh; then
+    ui_skipped "$label" "no $dir or no zsh"
+    return 0
+  fi
+  local -A users=()
+  for f in "$dir"/*; do
+    [[ -f $f && -x $f ]] || continue
+    line=
+    IFS= read -r -n 160 line <"$f" 2>/dev/null || [[ -n $line ]] || continue
+    [[ $line =~ ^\#\![[:space:]]*/usr/bin/env[[:space:]]+(-S[[:space:]]+)?([^[:space:]-][^[:space:]]*) ]] || continue
+    name=${BASH_REMATCH[2]}
+    users[$name]+="${users[$name]:+, }${f##*/}"
+  done
+  if ((${#users[@]} == 0)); then
+    ui_skipped "$label" "no #!/usr/bin/env tools in $dir"
+    return 0
+  fi
+  local found
+  # shellcheck disable=SC2016 # expanded by the zsh below
+  found=$(env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" PATH=/usr/local/bin:/usr/bin:/bin \
+    zsh -c 'for n; do command -v -- "$n" >/dev/null 2>&1 && print -r -- "$n"; done' _ "${!users[@]}" </dev/null 2>>"${DEPLOY_LOG:-/dev/null}")
+  local -A ok=()
+  while IFS= read -r name; do [[ -n $name ]] && ok[$name]=1; done <<<"$found"
+  local missing=()
+  for name in "${!users[@]}"; do
+    [[ -n ${ok[$name]:-} ]] || missing+=("$name (${users[$name]})")
+  done
+  if ((${#missing[@]})); then
+    ui_failed "$label" "\`ssh host cmd\` cannot find: ${missing[*]}"
+    return 1
+  fi
+  ui_present "$label" "${#users[@]} interpreter(s) of ~/.local/bin tools resolve without a login shell"
 }
 
 _verify_startup_time() {

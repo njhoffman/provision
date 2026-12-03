@@ -1875,6 +1875,48 @@ STUB
   ! grep -q "$TMP_HOME/shell/.*$DEPLOY_ROOT/tests\|$DEPLOY_ROOT/tests.*$TMP_HOME/shell/" "$TMP_HOME/calls"
 }
 
+# A ~/.local/bin with a `#!/usr/bin/env mynode` tool, an ELF-like binary and a
+# shell script, and ~/.zshenv from the shell repo
+_noninteractive_home() {
+  mkdir -p "$TMP_HOME/.local/bin" "$TMP_HOME/tools"
+  printf '#!/usr/bin/env mynode\n' >"$TMP_HOME/.local/bin/nodetool"
+  printf '#!/usr/bin/env -S mynode --flag\n' >"$TMP_HOME/.local/bin/flagtool"
+  printf '\177ELF\0\0binary' >"$TMP_HOME/.local/bin/binary"
+  printf '#!/usr/bin/env bash\necho hi\n' >"$TMP_HOME/.local/bin/script"
+  chmod +x "$TMP_HOME/.local/bin/"*
+  ln -s "$SHELL_ROOT/rc/zshenv" "$TMP_HOME/.zshenv"
+}
+
+@test "verify: non-interactive PATH fails naming an env interpreter only a login shell finds" {
+  _noninteractive_home
+  run _lib ". '$DEPLOY_ROOT/steps/90-verify.sh' && _verify_noninteractive"
+  [ "$status" -eq 1 ]
+  [[ $output == *"non-interactive PATH"*"cannot find: mynode (flagtool, nodetool)"* ]]
+  [[ $output != *bash* ]]
+}
+
+@test "verify: non-interactive PATH passes once ~/.zshenv adds the interpreter's dir" {
+  _noninteractive_home
+  mkdir -p "$TMP_HOME/.local/share/pnpm/bin"
+  printf '#!/bin/sh\n' >"$TMP_HOME/.local/share/pnpm/bin/mynode"
+  chmod +x "$TMP_HOME/.local/share/pnpm/bin/mynode"
+  run _lib ". '$DEPLOY_ROOT/steps/90-verify.sh' && _verify_noninteractive"
+  [ "$status" -eq 0 ]
+  [[ $output == *"non-interactive PATH"*"2 interpreter(s)"* ]]
+}
+
+@test "verify: non-interactive PATH is skipped without ~/.local/bin or env tools in it" {
+  run _lib ". '$DEPLOY_ROOT/steps/90-verify.sh' && _verify_noninteractive"
+  [ "$status" -eq 0 ]
+  [[ $output == *"non-interactive PATH"*"no $TMP_HOME/.local/bin"* ]]
+  mkdir -p "$TMP_HOME/.local/bin"
+  printf '#!/bin/sh\n' >"$TMP_HOME/.local/bin/plain"
+  chmod +x "$TMP_HOME/.local/bin/plain"
+  run _lib ". '$DEPLOY_ROOT/steps/90-verify.sh' && _verify_noninteractive"
+  [ "$status" -eq 0 ]
+  [[ $output == *"no #!/usr/bin/env tools"* ]]
+}
+
 @test "verify: a repo without tests is skipped, not failed" {
   mkdir -p "$TMP_HOME/empty"
   run _lib ". '$DEPLOY_ROOT/steps/90-verify.sh' && _verify_bats_suite shell '$TMP_HOME/empty'"

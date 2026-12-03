@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
+### Added
+
+- The verify step checks that every `#!/usr/bin/env NAME` tool in `~/.local/bin` finds NAME from a
+  shell that is neither login nor interactive (`ssh host cmd`, cron, units), with only the PATH sshd
+  gives plus what `~/.zshenv` adds, and names the interpreters and tools that would fail. On minerva
+  `ssh minerva ccstatusline` failed with "env: 'node': No such file or directory": node lives in
+  pnpm's bin, which only login shells added (shell 0.174.2's `~/.zshenv` adds it).
+
 ## [0.5.0] - 2026-12-02
 
 ### Added
