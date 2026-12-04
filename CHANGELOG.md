@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-04
+
+### Added
+
+- `socat` in the minimal tier: `ccstatusline-client` draws Claude Code's status line through
+  ccstatusline's render server with it, and without it draws the slower way, starting Node each time.
+
 ## [0.7.0] - 2026-12-03
 
 ### Added

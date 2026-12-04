@@ -54,6 +54,7 @@ less				minimal	apt	less			-
 man				minimal	apt	man-db			-
 pstree				minimal	apt	psmisc			-
 rsync				minimal	apt	rsync			-
+socat				minimal	apt	socat			-
 gpg,gpgconf,gpg-agent		minimal	apt	gnupg			-
 keychain			minimal	apt	keychain		-
 python3				minimal	apt	python3			-
