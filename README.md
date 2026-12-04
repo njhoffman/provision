@@ -123,6 +123,7 @@ Run in order; preflight, packages and rc stop the run when they fail.
 | `packages` | apt rows of [manifest/packages.tsv](manifest/packages.tsv), plus the en_US.UTF-8 locale |
 | `tools` | The manifest's non-apt rows: GitHub releases (fzf, nvim, lsd and others newer than apt), the Go and Rust toolchains, `go`, `cargo`, `pnpm` and `uv` programs, `ghq` clones, `url` scripts, and function rows into `~/.local/bin` / `~/.local/opt` |
 | `rc` | Links `~/.profile`, `~/.bashrc`, `~/.zshrc` and the rest to `~/.shell/rc/`, `~/bin` to `scripts/`, writes the tier file, enables `.githooks/` |
+| `ssh` | Adds `Include ~/.shell/share/ssh/config` (inside `Host *`) at the end of `~/.ssh/config`, so host entries above it override the shared defaults (ControlMaster, keepalives); creates the file when missing, backs it up before appending, and makes `~/.ssh/sockets` (mode 700) |
 | `completions` | Fetches configured completions and generates native ones (`zsh/completions/`) |
 | `zinit` | Bootstraps zinit and clones every plugin now instead of in your first shell |
 | `login-shell` | `chsh` to zsh |

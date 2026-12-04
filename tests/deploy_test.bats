@@ -1767,7 +1767,8 @@ JSON
   [ "$(jq -r .model "$d/m1")" = opus ]
   [ "$(jq -r '.hooks.Stop[0].hooks[0].command' "$d/m1")" = on_finish.sh ]
   # Ours on an event the fragment no longer has: dropped; an event left empty goes too.
-  [ "$(jq '.hooks.Stop | length' "$d/m1")" = 1 ]
+  # the user's own Stop entry, then ours (shell 0.182.0 added claude-tmux-activity there)
+  [ "$(jq '.hooks.Stop | length' "$d/m1")" = "$(( $(jq '.hooks.Stop // [] | length' "$SHELL_ROOT/claude/settings.hooks.json") + 1 ))" ]
   [ "$(jq '.hooks | has("SubagentStop")' "$d/m1")" = false ]
   [ "$(jq -r '[.hooks.UserPromptSubmit[].hooks[].command] | map(select(test("scripts/claude-"))) | length' "$d/m1")" = 0 ]
   [ "$(jq -r '[.hooks[][].hooks[].command] | map(select(test("config/claude/hooks"))) | length' "$d/m1")" = 0 ]
@@ -2590,4 +2591,58 @@ _tx() { printf '%s.123456 minerva kernel: rtw_8822bu %s:1.0: failed to get tx re
   run _lib "DEPLOY_WSL=1; SHELL_WSL=1; . '$DEPLOY_ROOT/steps/77-wifi.sh' && step_run"
   [ "$status" -eq 0 ]
   [[ $output == *'not under WSL'* ]]
+}
+
+# ssh step against $TMP_HOME, with the real shell repo's share/ssh/config.
+_ssh_step() {
+  _lib "SHELL_ROOT='$SHELL_ROOT'; . '$DEPLOY_ROOT/steps/42-ssh.sh' && step_run"
+}
+
+@test "ssh step: creates ~/.ssh/config with the Include and the sockets dir; a second run changes nothing" {
+  run _ssh_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [ "$(stat -c %a "$TMP_HOME/.ssh")" = 700 ]
+  [ "$(stat -c %a "$TMP_HOME/.ssh/sockets")" = 700 ]
+  [ "$(stat -c %a "$TMP_HOME/.ssh/config")" = 600 ]
+  grep -qx 'Host \*' "$TMP_HOME/.ssh/config"
+  grep -qxF "  Include $SHELL_ROOT/share/ssh/config" "$TMP_HOME/.ssh/config"
+  local before
+  before=$(cat "$TMP_HOME/.ssh/config")
+  run _ssh_step
+  [ "$status" -eq 0 ]
+  [[ $output == *'includes share/ssh/config'* ]]
+  [ "$(cat "$TMP_HOME/.ssh/config")" = "$before" ]
+}
+
+@test "ssh step: appends the block after a host's own entries, backed up; ssh reads the shared defaults" {
+  mkdir -p "$TMP_HOME/.ssh"
+  printf 'Host box\n  HostName 10.0.0.9\n  ServerAliveInterval 5' >"$TMP_HOME/.ssh/config"
+  run _ssh_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [ "$(cat "$TMP_HOME/.shell-backup/test/.ssh/config")" = "$(printf 'Host box\n  HostName 10.0.0.9\n  ServerAliveInterval 5')" ]
+  [ "$(head -3 "$TMP_HOME/.ssh/config")" = "$(printf 'Host box\n  HostName 10.0.0.9\n  ServerAliveInterval 5')" ]
+  [ "$(tail -2 "$TMP_HOME/.ssh/config" | head -1)" = 'Host *' ]
+  if command -v ssh >/dev/null 2>&1; then
+    # the host's own value wins; the shared ones fill in the rest
+    run ssh -F "$TMP_HOME/.ssh/config" -G box
+    [[ $output == *$'\nserveraliveinterval 5\n'* ]]
+    [[ $output == *$'\ncontrolmaster auto\n'* ]]
+    run ssh -F "$TMP_HOME/.ssh/config" -G other
+    [[ $output == *$'\nserveraliveinterval 30\n'* ]]
+  fi
+}
+
+@test "ssh step: an Include already there under any spelling counts" {
+  mkdir -p "$TMP_HOME/.ssh"
+  printf 'Host *\n  Include %s/share/ssh/config\n' "$SHELL_ROOT" >"$TMP_HOME/.ssh/config"
+  run _ssh_step
+  [[ $output == *'includes share/ssh/config'* ]]
+  [ "$(grep -c Include "$TMP_HOME/.ssh/config")" -eq 1 ]
+}
+
+@test "ssh step: a dry run plans and changes nothing" {
+  DRY_RUN=1 run _ssh_step
+  [ "$status" -eq 0 ]
+  [[ $output == *'create with the share/ssh/config Include'* ]]
+  [ ! -e "$TMP_HOME/.ssh" ]
 }

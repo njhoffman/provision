@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-03
+
+### Added
+
+- Step `ssh`: ssh client defaults from the shell configuration's `share/ssh/config` (connection
+  sharing through `~/.ssh/sockets`, keepalives) through an `Include` at the end of `~/.ssh/config`,
+  inside `Host *`, so a host's own entries above it override them. A missing file is created with
+  only that block; an existing one is copied to the deploy backup before the block is appended.
+
+### Fixed
+
+- The claude step's merge test expected no Stop hook of ours; shell 0.182.0 added one
+  (`claude-tmux-activity`), and the test now counts the repo's entries.
+
 ## [0.6.0] - 2026-12-03
 
 ### Added
