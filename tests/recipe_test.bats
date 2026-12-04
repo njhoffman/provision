@@ -895,6 +895,33 @@ _i3_installed() {
   [ "$(_i3_installed 'something else')" = HEAD ]
 }
 
+# glimmer_installed with GLIMMER_BIN in $TMP, a stub printing $1.
+_glimmer_installed() {
+  mkdir -p "$TMP/cargo/bin"
+  printf '#!/bin/sh\necho "%s"\n' "$1" >"$TMP/cargo/bin/glimmer" && chmod +x "$TMP/cargo/bin/glimmer"
+  GLIMMER_BIN="$TMP/cargo/bin/glimmer" bash -c ". '$PROVISION_ROOT/recipes/glimmer.sh' && glimmer_installed"
+}
+
+@test "glimmer recipe: the installed version is the tag of glimmer --version" {
+  [ "$(GLIMMER_BIN="$TMP/none/glimmer" bash -c ". '$PROVISION_ROOT/recipes/glimmer.sh' && glimmer_installed")" = none ]
+  [ "$(_glimmer_installed 'glimmer 0.13.0')" = v0.13.0 ]
+  [ "$(_glimmer_installed 'glimmer 0.0.6')" = v0.0.6 ]
+  [ "$(_glimmer_installed 'glimmer 0.13.0-dev')" = HEAD ]
+  [ "$(_glimmer_installed '')" = HEAD ]
+}
+
+@test "glimmer recipe: the fork at a release tag, built by its own just install, on graphical hosts" {
+  f="$PROVISION_ROOT/recipes/glimmer.sh"
+  grep -qF 'upd_prepare glimmer njhoffman/glimmer "${GLIMMER_REF:-@release}"' "$f"
+  grep -q '^  just install$' "$f"
+  grep -qE '^glimmer[[:space:]]+gui$' "$PROVISION_ROOT/post/recipes.list"
+  # crates.io's glimmer is the unmaintained upstream: never from the toolsets.
+  ! grep -qE '^glimmer[[:space:]]' "$PROVISION_ROOT/manifest/toolsets/cargo.list"
+  run "$PROVISION_ROOT/bin/recipe" show glimmer
+  [ "$status" -eq 0 ]
+  [[ $output == *"method recipe"* ]]
+}
+
 # --- soloist ---------------------------------------------------------------------
 
 # _soloist_stub FILE DATE: a soloist printing a version with build DATE and,

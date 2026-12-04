@@ -25,7 +25,6 @@ git-delta	delta	-
 git-interactive-rebase-tool	interactive-rebase-tool	-
 gitlogue	gitlogue	-
 gitui	gitui	-
-glimmer	glimmer	-
 gpg-tui	gpg-tui,gpg-tui-completions	-
 gping	gping	-
 grex	grex	-

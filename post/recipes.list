@@ -18,3 +18,7 @@ alacritty gui
 # is ahead of the apt i3 on PATH).
 picom gui
 i3 gui
+
+# The njhoffman/glimmer fork at its newest release tag, built with its own
+# `just install` (GTK 3 headers through sudo when missing) into ~/.cargo/bin.
+glimmer gui

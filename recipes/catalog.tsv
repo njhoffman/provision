@@ -210,7 +210,7 @@ gthumb	apt	gthumb	desktop,images	Image viewer/organizer
 zathura	apt	zathura	desktop,docs	Keyboard-driven PDF viewer
 nautilus-ctrltab	recipe	-	desktop,files	Ctrl+Tab tab switching in Nautilus
 pano	link	https://github.com/oae/gnome-shell-pano	desktop,clipboard	GNOME clipboard manager (needs gir1.2-gda-5.0 gir1.2-gsound-1.0)
-glimmer	cargo	glimmer	desktop,wm	Focus animation via GTK CSS
+glimmer	recipe	-	desktop,wm	Animated, CSS-themed decorations for the focused i3 window, from the njhoffman fork at its newest release tag (GLIMMER_REF=main for the branch); shows the commits behind first
 brave-browser	recipe	-	desktop,browser	Brave (apt repo)
 google-chrome	recipe	-	desktop,browser	Chrome (apt repo), dev extensions, snippet backup
 firefox	recipe	-	desktop,browser	Firefox release tarball into /opt

@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-04
+
+### Added
+
+- Recipe `glimmer`: the njhoffman/glimmer fork at its newest release tag (`GLIMMER_REF` for
+  another ref), cloned into `~/ghq/github.com/njhoffman/glimmer` and built with the fork's own
+  `just install` (GTK 3 headers through sudo when missing, the binary into `~/.cargo/bin`,
+  completions, man page and `glimmer-themes`). Like picom, it lists the commits behind and builds
+  only when the host isn't at the tag. `deploy --with recipes` runs it on graphical hosts.
+
+### Removed
+
+- glimmer from the cargo toolset list: it installed crates.io's `glimmer`, the unmaintained
+  upstream (0.0.6). `tools-snapshot` leaves it out from now on, like the other recipe-built crates.
+
 ## [0.8.1] - 2026-12-04
 
 ### Fixed
