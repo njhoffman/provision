@@ -11,13 +11,14 @@
 # command must appear in manifest/packages.tsv or manifest/ignore.txt.
 # scripts/ is skipped: standalone executables run on demand, not config that
 # shell startup loads. The completion core is an explicit exception: setup.zsh
-# sources it during startup.
+# sources it during startup. The root may be a symlink (CI links ~/.shell to
+# its checkout): find -H follows it, and only it.
 
 set -euo pipefail
 
 root="${1:-${SHELL_ROOT:-$HOME/.shell}}"
 
-find "$root" -type f \( -name '*.sh' -o -name '*.zsh' -o -path "$root/functions/*" \) \
+find -H "$root" -type f \( -name '*.sh' -o -name '*.zsh' -o -path "$root/functions/*" \) \
   -not -name '*.zwc' -not -path "$root/tests/*" \( -not -path "$root/scripts/*" -o -path "$root/scripts/tools/zsh-complete/core.zsh" \) -not -path "$root/.claude/*" -print0 |
   xargs -0 grep -hvE '^[[:space:]]*#' |
   grep -oE "(^|[[:space:];&|(!])has [A-Za-z0-9_.+-]+[[:space:]]*($|;|&&|\|\||\)|[0-9]?>)|has'[A-Za-z0-9_.+-]+'|commands\[[A-Za-z0-9_.+-]+\]|command -v [A-Za-z0-9_.+-]+" |

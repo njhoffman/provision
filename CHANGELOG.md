@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-04
+
+### Fixed
+
+- `bin/scan-deps` finds the config's probes when the shell root is a symlink (as in CI, where
+  `~/.shell` links to the checkout). Before, it found nothing, so the manifest drift tests checked
+  nothing there.
+- The test suite no longer writes to the real `~/.config` on a host that sets `XDG_CONFIG_HOME`
+  (GitHub runners do): `tests/deploy_test.bats` clears the XDG base directories, so its helpers
+  use only the sandboxed `HOME`.
+
 ## [0.8.0] - 2026-12-04
 
 ### Added

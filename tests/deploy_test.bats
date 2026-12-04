@@ -8,6 +8,9 @@ setup() {
   export SHELL_ROOT="${SHELL_ROOT:-$HOME/.shell}"
   export DEPLOY_ROOT="$PROVISION_ROOT"
   TMP_HOME=$(mktemp -d)
+  # The helpers sandbox HOME; an inherited XDG dir (GitHub runners set
+  # XDG_CONFIG_HOME) would send the code under test to the real one.
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 }
 
 teardown() {
@@ -52,6 +55,20 @@ _lib() {
     echo "$output"
     return 1
   fi
+}
+
+@test "scan-deps: a symlinked shell root is scanned like the directory itself" {
+  ln -s "$SHELL_ROOT" "$TMP_HOME/shell-link"
+  run "$DEPLOY_ROOT/bin/scan-deps" "$TMP_HOME/shell-link"
+  [ "$status" -eq 0 ]
+  [ -n "$output" ]
+  [ "$output" = "$("$DEPLOY_ROOT/bin/scan-deps" "$SHELL_ROOT")" ]
+}
+
+@test "sandbox: no XDG base directory reaches the helpers" {
+  run _lib 'echo "${XDG_CONFIG_HOME-}${XDG_DATA_HOME-}${XDG_STATE_HOME-}${XDG_CACHE_HOME-}"'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 @test "manifest: no command is both installed and ignored" {

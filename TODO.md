@@ -51,11 +51,10 @@ a password (run sudo steps from a terminal, not from Claude), and
   master into `~/.local`. Its apt build dependencies need sudo, so run it
   from a terminal. Owned by the polybar session on charon until it confirms
   the build there; check its TODO notes first.
-- [ ] **Add the SHELL_REPO_TOKEN secret for CI.** (p2) [chore]
-  CI's test job fails at the shell checkout without it (lint passes since
-  0.3.1). Create a fine-grained token with Contents: read on njhoffman/shell
-  and add it in provision's repository secrets; then re-run the latest run
-  (`gh run rerun --failed`).
+- [x] **Add the SHELL_REPO_TOKEN secret for CI.** (p2) [chore] Done
+  2026-12-04: the secret is set and the shell checkout works. The first real
+  test run then failed 4 tests (XDG_CONFIG_HOME leaking past the sandbox,
+  scan-deps through a symlinked root), fixed in 0.8.1.
 
 ## 3. Sunshine (0.4.0)
 
