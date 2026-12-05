@@ -236,7 +236,7 @@ lyrics	uv	lyrics-in-terminal	audio,music	Lyrics for the playing track
 osdlyrics	apt	osdlyrics	audio,music	On-screen lyrics
 pulsemixer	uv	pulsemixer	audio	PulseAudio mixer TUI
 sox	apt	sox libsox-fmt-mp3	audio	Sound processing with mp3 support
-glava	recipe	-	audio,visualizer	OpenGL audio visualizer, built from source into ~/.local (Ubuntu no longer packages it); shows the commits behind first
+glava	recipe	-	audio,visualizer	OpenGL audio visualizer, built from the njhoffman/glava fork (newest release; GLAVA_REF=master) into ~/.local, with man page and completions; shows the commits behind first
 projectMSDL	recipe	-	audio,visualizer	projectM SDL frontend (release, or --variant source) with all preset packs on disk; update with -f
 cavalier	flatpak	org.nickvision.cavalier	audio,visualizer	GTK audio visualizer (cava)
 g4music	flatpak	com.github.neithern.g4music	audio,music	GTK4 music player

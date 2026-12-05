@@ -867,6 +867,28 @@ _glava_installed() {
   [ -z "$output" ]
 }
 
+@test "glava recipe: builds the fork's newest release by default, never the upstream clone" {
+  run bash -c ". '$PROVISION_ROOT/recipes/glava.sh' && echo \"\$GLAVA_REPO\""
+  [ "$output" = njhoffman/glava ]
+  grep -q 'upd_prepare glava "$GLAVA_REPO" "${GLAVA_REF:-@release}"' "$PROVISION_ROOT/recipes/glava.sh"
+}
+
+@test "glava recipe: links from a checkout's just release are replaced, installed files are kept" {
+  local lib="$TMP/prefix/lib/x86_64-linux-gnu" dev="$TMP/checkout/build"
+  mkdir -p "$TMP/prefix/bin" "$lib" "$dev"
+  echo bin >"$dev/glava" && echo lib >"$dev/libglava.so"
+  ln -s "$dev/glava" "$TMP/prefix/bin/glava"
+  ln -s "$dev/libglava.so" "$lib/libglava.so"
+  run env GLAVA_PREFIX="$TMP/prefix" bash -c ". '$PROVISION_ROOT/recipes/glava.sh' && glava_unlink_dev '$lib'"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMP/prefix/bin/glava" ] && [ ! -e "$lib/libglava.so" ]
+  [ "$(cat "$dev/glava")" = bin ] && [ "$(cat "$dev/libglava.so")" = lib ]
+  [[ "$output" == *"replacing"*"bin/glava (a link to $dev/glava)"* ]]
+  echo installed >"$TMP/prefix/bin/glava"
+  run env GLAVA_PREFIX="$TMP/prefix" bash -c ". '$PROVISION_ROOT/recipes/glava.sh' && glava_unlink_dev '$lib'"
+  [ -z "$output" ] && [ "$(cat "$TMP/prefix/bin/glava")" = installed ]
+}
+
 # picom_installed with PICOM_PREFIX in $TMP and a stub picom printing $1.
 _picom_installed() {
   mkdir -p "$TMP/prefix/bin"

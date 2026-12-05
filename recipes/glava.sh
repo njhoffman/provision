@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
-# glava: the OpenGL audio visualizer, built from source into ~/.local.
-# https://github.com/jarcode-foss/glava
+# glava: the OpenGL audio visualizer, built from the njhoffman/glava fork into ~/.local.
+# https://github.com/njhoffman/glava (fork of https://github.com/jarcode-foss/glava)
 #
-# Ubuntu no longer packages glava (its last build was for 22.10), and upstream's
-# last commit is from 2021: GLAVA_REF picks the ref (default master; v1.6.3 and
-# earlier have no meson build). Like the tmux recipe, it lists the commits
-# behind first and records the build commit in ~/.local/share/glava/build-commit.
+# Ubuntu no longer packages glava (its last build was for 22.10) and upstream's
+# last commit is from 2021. The fork builds with current GCC and carries the
+# fixes since (crashes with several requests, FIFO input, vsync on Mesa), a man
+# page and shell completions. GLAVA_REF picks the ref: default @release, the
+# newest release tag; master for unreleased work. Like the tmux recipe, it lists
+# the commits behind first and records the build commit in
+# ~/.local/share/glava/build-commit.
+#
+# The clone is ghq's ~/ghq/github.com/njhoffman/glava, never another checkout:
+# a build detaches HEAD and replaces build/. A development checkout installs
+# itself with `just release` (binary and library linked to its build/); this
+# recipe replaces such links with an ordinary install and says so.
 #
 # Everything lands under ~/.local, no sudo beyond the build dependencies:
 # bin/glava, lib/<triplet>/libglava.so (found through the binary's rpath, so an
 # old system libglava never shadows it), the shaders in ~/.local/etc/xdg/glava
-# (built in as glava's shader path) and resources in ~/.local/share/glava. Copy
-# a shader to ~/.config/glava to change it (glava --copy-config does that).
-#
-# Upstream predates GCC 10 and C++ headers that no longer include each other:
-# C gets -fcommon, C++ gets cstdio, cerrno, cstdint and stdexcept forced in.
-# The OBS plugin is left out (it would install under /usr/lib).
+# (built in as glava's shader path), resources in ~/.local/share/glava, the man
+# page and the zsh/bash/fish completions under ~/.local/share. Copy a shader to
+# ~/.config/glava to change it (glava --copy-config does that). The OBS plugin
+# is left out (it would install under /usr/lib).
 #
 # A ~/.config/glava from `glava --copy-config` holds copies of the .glsl files
 # and links to the module directories (bars, util, ...) in the shader path it
@@ -24,9 +30,9 @@
 # build's shader path (glava_relink_config), leaving the copied files alone.
 
 # shellcheck source=lib/git-update.sh
-# shellcheck source=lib/git-update.sh
 . "${BASH_SOURCE[0]%/*}/lib/git-update.sh"
 
+GLAVA_REPO=${GLAVA_REPO:-njhoffman/glava}
 GLAVA_PREFIX=${GLAVA_PREFIX:-$HOME/.local}
 GLAVA_STAMP=${GLAVA_STAMP:-$HOME/.local/share/glava/build-commit}
 GLAVA_USER_CONFIG=${GLAVA_USER_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/glava}
@@ -59,9 +65,21 @@ glava_installed() {
   fi
 }
 
+# glava_unlink_dev LIBDIR: remove bin/glava and libglava.so under the prefix
+# when they are links (a checkout's `just release`), so meson installs files
+# rather than writing through them into that checkout's build/.
+glava_unlink_dev() {
+  local f
+  for f in "$GLAVA_PREFIX/bin/glava" "$1/libglava.so"; do
+    [[ -L $f ]] || continue
+    printf 'glava: replacing %s (a link to %s) with this build\n' "${f/#$HOME/\~}" "$(readlink "$f")"
+    rm -f "$f"
+  done
+}
+
 install() {
   local libdir
-  upd_prepare glava jarcode-foss/glava "${GLAVA_REF:-master}" "$(glava_installed)"
+  upd_prepare glava "$GLAVA_REPO" "${GLAVA_REF:-@release}" "$(glava_installed)"
   if ((UPD_SKIP)); then
     glava_relink_config
     return 0
@@ -71,20 +89,23 @@ install() {
   git checkout --detach "$UPD_NEW"
   libdir=$GLAVA_PREFIX/lib/$(gcc -dumpmachine)
   rm -rf build
-  CFLAGS="-fcommon" \
-    CXXFLAGS="-include cstdio -include cerrno -include cstdint -include stdexcept" \
-    LDFLAGS="-Wl,-rpath,$libdir" \
-    meson setup build --prefix="$GLAVA_PREFIX" \
+  LDFLAGS="-Wl,-rpath,$libdir" \
+    meson setup build --prefix="$GLAVA_PREFIX" --buildtype=release \
     -Dshader_install_dir="$GLAVA_PREFIX/etc/xdg" \
     -Dresource_install_dir="$GLAVA_PREFIX/share/glava" \
     -Ddisable_obs=true
   ninja -C build
-  ninja -C build install
+  glava_unlink_dev "$libdir"
+  meson install -C build --skip-subprojects
   mkdir -p "${GLAVA_STAMP%/*}"
   git rev-parse HEAD >"$GLAVA_STAMP"
-  printf 'glava: %s (%s) in %s\n' "$GLAVA_PREFIX/bin/glava" "$(git log -1 --format='%h %cs')" "$GLAVA_PREFIX"
+  printf 'glava: %s (%s, %s) in %s\n' "$GLAVA_PREFIX/bin/glava" "$UPD_REF" "$(git log -1 --format='%h %cs')" "$GLAVA_PREFIX"
   glava_relink_config
   if [[ -x /usr/bin/glava ]]; then
     echo 'glava: /usr/bin/glava (an old package) is still installed; ~/.local/bin comes first on PATH'
   fi
+}
+
+configure() {
+  echo "glava: man glava, glava --help; glava --list=modules shows the modules"
 }

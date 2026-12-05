@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-04
+
+### Changed
+
+- `recipe install glava` builds the njhoffman/glava fork instead of upstream jarcode-foss/glava,
+  at its newest release tag by default (`GLAVA_REF=master` for unreleased work). The fork builds
+  with current GCC, so the `-fcommon` and forced C++ include workarounds are gone, and it installs
+  the man page and zsh/bash/fish completions under `~/.local/share` too. The clone is
+  `~/ghq/github.com/njhoffman/glava`: the recipe never builds in another checkout, since a build
+  detaches HEAD and replaces `build/`.
+- A `~/.local/bin/glava` or `libglava.so` that is a link (a checkout's `just release`) is replaced
+  with the installed build, and the recipe says which links it replaced.
+
 ## [0.9.0] - 2026-12-04
 
 ### Added
