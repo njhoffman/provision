@@ -21,6 +21,12 @@
 # picks it up. The installed commit is read from `polybar --version`, which is
 # `git describe` of the build: a fork tag, or a tag plus -g<commit>.
 #
+# cmake --install also puts the man pages (polybar.1, polybar.5,
+# polybar-msg.1) under ~/.local/share/man and, from v3.7.2-nh.47 on, the zsh,
+# bash and fish completions the binaries generate (`polybar --completion
+# SHELL`) under ~/.local/share/{zsh/site-functions,bash-completion/completions,
+# fish/vendor_completions.d}.
+#
 # Running bars keep the old binary until ~/.config/polybar/launch.sh restarts them.
 
 # shellcheck source=lib/git-update.sh

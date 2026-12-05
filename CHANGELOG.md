@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-04
+
+### Added
+
+- `deploy --with recipes` builds the njhoffman/polybar fork on graphical hosts (`polybar gui` in
+  `post/recipes.list`), like the other forks: a host already at the fork's master only fetches.
+  From fork release v3.7.2-nh.47 on, the build also installs the zsh, bash and fish completions
+  the binaries generate, next to the man pages.
+
 ## [0.10.0] - 2026-12-04
 
 ### Changed

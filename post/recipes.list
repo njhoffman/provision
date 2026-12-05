@@ -22,3 +22,8 @@ i3 gui
 # The njhoffman/glimmer fork at its newest release tag, built with its own
 # `just install` (GTK 3 headers through sudo when missing) into ~/.cargo/bin.
 glimmer gui
+
+# The njhoffman/polybar fork's master into ~/.local, with its man pages and the
+# zsh, bash and fish completions its binaries generate. Running bars keep the
+# old binary until ~/.config/polybar/launch.sh restarts them.
+polybar gui
