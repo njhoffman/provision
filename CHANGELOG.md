@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-05
+
+### Fixed
+
+- glava recipe: glava 1.19.0 installs its library privately in `lib/<triplet>/glava`; the recipe removes the copy
+  an older release left in `lib/<triplet>`, which the build's rpath would otherwise load first, and the
+  `include/glava.h` it no longer installs; a checkout's `just release` link is replaced at either path.
+
 ## [0.12.0] - 2026-12-05
 
 ### Added

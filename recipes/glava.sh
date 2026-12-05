@@ -16,8 +16,9 @@
 # recipe replaces such links with an ordinary install and says so.
 #
 # Everything lands under ~/.local, no sudo beyond the build dependencies:
-# bin/glava, lib/<triplet>/libglava.so (found through the binary's rpath, so an
-# old system libglava never shadows it), the shaders in ~/.local/etc/xdg/glava
+# bin/glava, lib/<triplet>/glava/libglava.so (private since glava 1.19.0, found
+# through the binary's rpath; older releases put it in lib/<triplet>, and the
+# recipe removes that copy once the new one is in), the shaders in ~/.local/etc/xdg/glava
 # (built in as glava's shader path), resources in ~/.local/share/glava, the man
 # page and the zsh/bash/fish completions under ~/.local/share. Copy a shader to
 # ~/.config/glava to change it (glava --copy-config does that). The OBS plugin
@@ -70,7 +71,7 @@ glava_installed() {
 # rather than writing through them into that checkout's build/.
 glava_unlink_dev() {
   local f
-  for f in "$GLAVA_PREFIX/bin/glava" "$1/libglava.so"; do
+  for f in "$GLAVA_PREFIX/bin/glava" "$1/libglava.so" "$1/glava/libglava.so"; do
     [[ -L $f ]] || continue
     printf 'glava: replacing %s (a link to %s) with this build\n' "${f/#$HOME/\~}" "$(readlink "$f")"
     rm -f "$f"
@@ -107,6 +108,15 @@ install() {
   ninja -C build
   glava_unlink_dev "$libdir"
   meson install -C build --skip-subprojects
+  # glava 1.19.0 moved the library to LIBDIR/glava; the old copy would come first in the -rpath above
+  if [[ -e $libdir/glava/libglava.so && -e $libdir/libglava.so ]]; then
+    printf 'glava: removing %s (the library is in %s/glava since glava 1.19.0)\n' "${libdir/#$HOME/\~}/libglava.so" "${libdir/#$HOME/\~}"
+    rm -f "$libdir/libglava.so"
+  fi
+  # and stopped installing its header
+  if [[ -e $libdir/glava/libglava.so && -e $GLAVA_PREFIX/include/glava.h ]]; then
+    rm -f "$GLAVA_PREFIX/include/glava.h"
+  fi
   mkdir -p "${GLAVA_STAMP%/*}"
   git rev-parse HEAD >"$GLAVA_STAMP"
   printf 'glava: %s (%s, %s) in %s\n' "$GLAVA_PREFIX/bin/glava" "$UPD_REF" "$(git log -1 --format='%h %cs')" "$GLAVA_PREFIX"
