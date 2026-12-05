@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-04
+
+### Fixed
+
+- glava recipe: builds glava 1.12.0 and later, which renamed the meson option `disable_obs` to `obs`; the recipe
+  reads the option name from the checkout it builds, so older release tags still build.
+
 ## [0.11.0] - 2026-12-04
 
 ### Added

@@ -1060,3 +1060,14 @@ _soloist() {
   [[ $output == *'restarted on the new build'* ]]
   [ "$(cat "$TMP/systemctl.log")" = restart ]
 }
+
+@test "glava recipe: the OBS option matches the checkout (obs feature since 1.12.0, disable_obs before)" {
+  mkdir -p "$TMP/new" "$TMP/old"
+  printf "option('obs', type: 'feature', value: 'auto')\n" >"$TMP/new/meson_options.txt"
+  printf "option('disable_obs', type: 'boolean', value: false)\n" >"$TMP/old/meson_options.txt"
+  run bash -c ". '$PROVISION_ROOT/recipes/glava.sh' && glava_obs_off '$TMP/new' && glava_obs_off '$TMP/old'"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = -Dobs=disabled ]
+  [ "${lines[1]}" = -Ddisable_obs=true ]
+}
+

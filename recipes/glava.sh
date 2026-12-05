@@ -77,6 +77,16 @@ glava_unlink_dev() {
   done
 }
 
+# glava_obs_off SRC: the meson option that leaves out the OBS plugin, for the glava checkout SRC
+# (1.12.0 renamed disable_obs to the obs feature; older release tags still need the old name)
+glava_obs_off() {
+  if grep -q "option('obs'" "$1/meson_options.txt" 2>/dev/null; then
+    echo -Dobs=disabled
+  else
+    echo -Ddisable_obs=true
+  fi
+}
+
 install() {
   local libdir
   upd_prepare glava "$GLAVA_REPO" "${GLAVA_REF:-@release}" "$(glava_installed)"
@@ -93,7 +103,7 @@ install() {
     meson setup build --prefix="$GLAVA_PREFIX" --buildtype=release \
     -Dshader_install_dir="$GLAVA_PREFIX/etc/xdg" \
     -Dresource_install_dir="$GLAVA_PREFIX/share/glava" \
-    -Ddisable_obs=true
+    "$(glava_obs_off .)"
   ninja -C build
   glava_unlink_dev "$libdir"
   meson install -C build --skip-subprojects
