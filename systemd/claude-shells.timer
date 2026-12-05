@@ -1,0 +1,10 @@
+# Every 10 minutes while the user manager runs: claude-shells.service.
+[Unit]
+Description=Claude Code shell check every 10 minutes
+
+[Timer]
+OnStartupSec=10min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target

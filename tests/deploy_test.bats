@@ -1816,6 +1816,20 @@ JSON
   [[ "$output" == *"linked to claude/CLAUDE.global.md"* ]]
 }
 
+@test "claude step: links the claude-shells units and enables only the timer" {
+  mkdir -p "$TMP_HOME/bin"
+  printf '#!/bin/sh\necho "$*" >>"%s/systemctl.log"\ncase "$*" in *is-enabled*) exit 1;; esac\n' "$TMP_HOME" >"$TMP_HOME/bin/systemctl"
+  chmod +x "$TMP_HOME/bin/systemctl"
+  run _lib "export XDG_CONFIG_HOME='$TMP_HOME/.config' PATH='$TMP_HOME/bin':\$PATH; . '$DEPLOY_ROOT/steps/75-claude.sh' && claude_install_timer"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  for u in service timer; do
+    [ "$(readlink "$TMP_HOME/.config/systemd/user/claude-shells.$u")" = "$DEPLOY_ROOT/systemd/claude-shells.$u" ]
+  done
+  grep -q 'enable --now claude-shells.timer' "$TMP_HOME/systemctl.log"
+  ! grep -q 'enable --now claude-shells.service' "$TMP_HOME/systemctl.log"
+  grep -q 'claude-shells check$' "$DEPLOY_ROOT/systemd/claude-shells.service"
+}
+
 @test "claude: every hook in settings.hooks.json exists and is executable" {
   local c
   for c in $(jq -r '.hooks[][].hooks[].command' "$SHELL_ROOT/claude/settings.hooks.json" | tr -d '"'); do

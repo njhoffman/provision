@@ -1,0 +1,10 @@
+# Stops Claude Code shells that no longer do anything; see
+# ~/.shell/scripts/claude-shells (`check`: orphans of gone sessions, and owned
+# shells idle past the kill limit; notifies at the idle limit). Run by
+# claude-shells.timer; linked by deploy step `claude`.
+[Unit]
+Description=Claude Code shell check
+
+[Service]
+Type=oneshot
+ExecStart=%h/.shell/scripts/claude-shells check

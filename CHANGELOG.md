@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-05
+
+### Added
+
+- `claude` step: links `systemd/claude-shells.{service,timer}` and enables the timer, which
+  runs `~/.shell/scripts/claude-shells check` every 10 minutes: Claude Code shells whose
+  session is gone, or that have done nothing for hours, are stopped. Skipped without a user
+  manager.
+
 ## [0.11.1] - 2026-12-04
 
 ### Fixed
