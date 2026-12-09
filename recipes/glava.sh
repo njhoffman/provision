@@ -96,7 +96,7 @@ install() {
     return 0
   fi
   sudo apt-get install -y build-essential meson ninja-build pkg-config \
-    libpulse-dev libx11-dev libxext-dev libxrender-dev
+    libpulse-dev libx11-dev libxext-dev libxrandr-dev libxrender-dev
   git checkout --detach "$UPD_NEW"
   libdir=$GLAVA_PREFIX/lib/$(gcc -dumpmachine)
   rm -rf build

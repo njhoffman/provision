@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-08
+
+### Fixed
+
+- glava recipe: installs libXrandr's headers (`libxrandr-dev`), which glava needs to build from 1.33.0 (monitor
+  selection).
+
 ## [0.12.1] - 2026-12-05
 
 ### Fixed
