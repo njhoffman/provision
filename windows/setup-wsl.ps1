@@ -31,7 +31,7 @@
 [CmdletBinding()]
 param(
   # WSL distribution to install (wsl --list --online for names).
-  [string]$Distro = 'Ubuntu-24.04',
+  [string]$Distro = 'Ubuntu-26.04',
   # Linux account to create; defaults to the Windows user name, lowercased.
   [string]$LinuxUser = ($env:USERNAME.ToLower() -replace '[^a-z0-9_-]', ''),
   # Hostname inside WSL; selects zsh/profiles/hosts/<name>.* in ~/.shell.
@@ -964,7 +964,7 @@ function Step-Fonts {
     if ($r) { $any = $true } else { $ok = $false }
   }
   if ($any -and -not $DryRun) {
-    Add-Note 'Windows Terminal: Settings > Profiles > Ubuntu-24.04 > Appearance > Font face: "FiraCode Nerd Font Mono" (restart Terminal first so it sees the new fonts).'
+    Add-Note "Windows Terminal: Settings > Profiles > $Distro > Appearance > Font face: `"FiraCode Nerd Font Mono`" (restart Terminal first so it sees the new fonts)."
   }
   elseif (-not $DryRun) {
     Add-Note 'Windows Terminal font: set the Ubuntu profile to a Nerd Font (Settings > Profiles > Appearance) if it is not already.'

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-08
+
+### Changed
+- `windows/setup-wsl.ps1` installs `Ubuntu-26.04` by default (the latest LTS;
+  `-Distro` still picks another), and its Windows Terminal font note names the
+  installed distro's profile instead of a fixed `Ubuntu-24.04`.
+
 ## [0.12.2] - 2026-12-08
 
 ### Fixed
