@@ -2,3 +2,9 @@
 # schema	key	value (GVariant text, as `gsettings get` prints it)	why
 # A row whose schema is not installed is skipped.
 org.freedesktop.ibus.panel.emoji	hotkey	@as []	IBus's emoji picker took Super+period and Super+semicolon, i3's $mod+. and $mod+;
+org.gnome.desktop.interface	gtk-theme	'Tokyonight-Dark-Storm'	the theme step installs it
+org.gnome.desktop.interface	icon-theme	'breeze-dark'	the breeze icons for dark themes
+org.gnome.desktop.interface	cursor-theme	'breeze_cursors'	as in SDDM and GTK
+org.gnome.desktop.interface	color-scheme	'prefer-dark'	libadwaita, browsers and the portal read this, not the theme name
+org.gnome.desktop.interface	font-name	'Noto Sans,  10'	as in the GTK and Qt settings
+org.gnome.desktop.wm.preferences	theme	'Tokyonight-Dark-Storm'	window borders, as gtk-theme

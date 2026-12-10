@@ -134,6 +134,8 @@ Run in order; preflight, packages and rc stop the run when they fail.
 | `kdeconnect` | Links, enables and starts the `kdeconnect` and `kdeconnect-resume` user units, so paired devices connect from login on without the app (full tier, GUI hosts) |
 | `zsh-complete-refresh` | Links the weekly completion refresh units and enables the timer (full tier) |
 | `notify` | Links and enables the `notify-daemon` user unit, which makes the daemon chosen by `SHELL_NOTIFY_DAEMON` (notifyd by default) own notifications at each login, and runs `notify-daemon ensure` once (full tier, desktop hosts with a systemd user manager and an installed daemon) |
+| `gsettings` | Desktop settings from [manifest/gsettings.tsv](manifest/gsettings.tsv), the GTK, icon and cursor themes among them (full tier, GUI hosts) |
+| `theme` | Toolkit themes: builds the Tokyonight-Dark-Storm GTK theme into `~/.themes` (pinned commit) and sets the GTK 2, Qt, Kvantum, KDE and cursor keys in [manifest/theme.tsv](manifest/theme.tsv), leaving the rest of those files alone; GTK 3 and 4 come from the dotfiles (full tier, GUI hosts) |
 | `display` | Login screen and display layouts: SDDM as display manager with the theme, background and avatar from `sddm/`, `/etc/sddm.conf.d/zz-shell.conf` as its only config (others moved to `/var/backups/sddm-pre-shell/`), `displayd-greeter` as its DisplayCommand (panel off at the login screen when the lid is closed and an external monitor is connected; never blocks login), acpid enabled, `~/.config/displayd/config.toml` seeded (full tier, desktop hosts) |
 | `compile` | zcompiles the tree |
 | `verify` | Fresh bash and zsh start without errors, every manifest command resolves, the shell and provision bats suites pass, each reported on its own line |
@@ -230,7 +232,7 @@ deploy            entry point
 lib/              ui.sh (output, summary), core.sh (manifest, apt, releases, backups)
 steps/            NN-name.sh, run in order
 post/             opt-in post-steps plus repos.list and recipes.list
-manifest/         packages.tsv, ignore.txt, fonts.txt, gsettings.tsv, toolsets/
+manifest/         packages.tsv, ignore.txt, fonts.txt, gsettings.tsv, theme.tsv, toolsets/
 recipes/          optional programs (catalog.tsv + <name>.sh), run by bin/recipe
 bin/              recipe, tools-snapshot, scan-deps
 tools/recipe/     recipe check (Python)

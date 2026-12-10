@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-09
+
+### Added
+
+- Deploy step `theme`: one look for every toolkit. It builds the Tokyonight-Dark-Storm GTK theme into `~/.themes` from a
+  pinned commit (upstream is archived) and sets the GTK 2, Qt 5 and 6, Kvantum, KDE and cursor settings listed in
+  `manifest/theme.tsv`, leaving the rest of those files alone (full tier, graphical hosts).
+- The `gsettings` step sets the GTK theme, icons, cursor, font and the dark preference.
+- Packages: qt5ct, qt6ct, Kvantum, the Breeze icons, Noto fonts, sassc and the GTK 2 murrine engine.
+
 ## [0.12.4] - 2026-12-09
 
 ### Fixed

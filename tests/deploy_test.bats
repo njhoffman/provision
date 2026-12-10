@@ -1233,6 +1233,121 @@ EOS
   [ -z "$output" ]
 }
 
+# A stub for the KDE color tool, and for git: `fetch` logs, `checkout` lays down an
+# installer that writes the theme into its -d directory.
+_theme_fixture() {
+  mkdir -p "$TMP_HOME/bin" "$TMP_HOME/.config/qt6ct"
+  cat >"$TMP_HOME/bin/git" <<EOS
+#!/bin/sh
+echo "\$*" >>"$TMP_HOME/git.log"
+[ "\$3" = checkout ] || exit 0
+mkdir -p "\$2/themes"
+cat >"\$2/themes/install.sh" <<'EOI'
+echo "\$*" >"$TMP_HOME/install.log"
+[ -e "$TMP_HOME/break" ] && exit 1
+for v in 2.0/gtkrc 3.0/gtk.css 4.0/gtk.css; do
+  f=\$2/Tokyonight-Dark-Storm/gtk-\$v
+  mkdir -p "\${f%/*}" && echo x >"\$f"
+done
+EOI
+EOS
+  printf '#!/bin/sh\n' >"$TMP_HOME/bin/sassc"
+  printf '#!/bin/sh\necho "$1" >>"%s/kde.log"\nprintf "\\n[General]\\nColorScheme=%%s\\n" "$1" >>"%s/.config/kdeglobals"\n' \
+    "$TMP_HOME" "$TMP_HOME" >"$TMP_HOME/bin/plasma-apply-colorscheme"
+  chmod +x "$TMP_HOME/bin/"*
+  printf '[Appearance]\nstyle=fusion\ncustom_palette=true\n\n[SettingsWindow]\ngeometry=@ByteArray(\\x1\\xd9 & = keep)\n' \
+    >"$TMP_HOME/.config/qt6ct/qt6ct.conf"
+  TH_PRE="GUI=1; SHELL_WSL=0; DEPLOY_WSL=0; export DISPLAY=:9 PATH='$TMP_HOME/bin':\$PATH; . '$DEPLOY_ROOT/steps/77-theme.sh'"
+  TH_GO="$TH_PRE && step_run"
+}
+
+@test "theme step: skipped without a graphical session" {
+  run _lib "GUI=0; SHELL_WSL=0; DEPLOY_WSL=0; . '$DEPLOY_ROOT/steps/77-theme.sh' && step_run"
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ "no graphical session" ]]
+  [ ! -e "$TMP_HOME/.gtkrc-2.0" ]
+}
+
+@test "theme step: builds the pinned theme and sets only its keys; second run changes nothing" {
+  _theme_fixture
+  run _lib "$TH_GO"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  grep -qE 'fetch -q --depth 1 https://\S+ [0-9a-f]{40}$' "$TMP_HOME/git.log"
+  [ "$(cat "$TMP_HOME/install.log")" = "-d $TMP_HOME/.themes -c dark --tweaks storm" ]
+  local qt="$TMP_HOME/.config/qt6ct/qt6ct.conf"
+  grep -qx 'style=kvantum' "$qt"
+  grep -qx 'icon_theme=breeze-dark' "$qt"
+  [ "$(grep -c '^style=' "$qt")" -eq 1 ]
+  [ "$(grep -c '^\[Appearance\]' "$qt")" -eq 1 ]
+  grep -qxF 'geometry=@ByteArray(\x1\xd9 & = keep)' "$qt"
+  # icon_theme was added inside [Appearance], not after the next section
+  [ "$(grep -n '^icon_theme=' "$qt" | cut -d: -f1)" -lt "$(grep -n '^\[SettingsWindow\]' "$qt" | cut -d: -f1)" ]
+  [ "$(head -n 1 "$TMP_HOME/.gtkrc-2.0")" = 'gtk-theme-name="Tokyonight-Dark-Storm"' ]
+  grep -qx 'style=fusion' "$TMP_HOME/.shell-backup/test/.config/qt6ct/qt6ct.conf"
+  local before; before=$(cat "$qt" "$TMP_HOME/.gtkrc-2.0" "$TMP_HOME/.config/kdeglobals" | md5sum)
+  rm "$TMP_HOME/git.log"
+  run _lib "$TH_GO; echo \"changed=\${#SUM_CHANGED[@]}\""
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = "changed=0" ] || { printf '%s\n' "$output"; false; }
+  [ ! -e "$TMP_HOME/git.log" ]
+  [ "$(wc -l <"$TMP_HOME/kde.log")" -eq 1 ]
+  [ "$(cat "$qt" "$TMP_HOME/.gtkrc-2.0" "$TMP_HOME/.config/kdeglobals" | md5sum)" = "$before" ]
+}
+
+@test "theme step: a dry run plans and writes nothing" {
+  _theme_fixture
+  DRY_RUN=1 run _lib "$TH_GO"
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ "build from Tokyonight-GTK-Theme" ]]
+  grep -qx 'style=fusion' "$TMP_HOME/.config/qt6ct/qt6ct.conf"
+  [ ! -e "$TMP_HOME/.gtkrc-2.0" ]
+  [ ! -e "$TMP_HOME/.themes" ]
+  [ ! -e "$TMP_HOME/git.log" ]
+  [ ! -e "$TMP_HOME/kde.log" ]
+}
+
+@test "theme step: a failed build fails the step, and the settings are still written" {
+  _theme_fixture
+  touch "$TMP_HOME/break"
+  run _lib "$TH_GO"
+  [ "$status" -eq 1 ]
+  grep -qx 'style=kvantum' "$TMP_HOME/.config/qt6ct/qt6ct.conf"
+}
+
+@test "theme step: without sassc the installer, which would call sudo, never runs" {
+  _theme_fixture
+  run _lib "$TH_PRE; command() { [[ \$* == '-v sassc' ]] && return 1; builtin command \"\$@\"; }; step_run"
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ "sassc not installed" ]]
+  [ ! -e "$TMP_HOME/install.log" ]
+}
+
+@test "theme step: KDE colors wait for a desktop session" {
+  _theme_fixture
+  run _lib "$TH_PRE; unset DISPLAY WAYLAND_DISPLAY; step_run"
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ "needs the desktop session" ]]
+  [ ! -e "$TMP_HOME/kde.log" ]
+}
+
+@test "theme step: a settings file that is a link stays one" {
+  _theme_fixture
+  mv "$TMP_HOME/.config/qt6ct/qt6ct.conf" "$TMP_HOME/real.conf"
+  ln -s "$TMP_HOME/real.conf" "$TMP_HOME/.config/qt6ct/qt6ct.conf"
+  run _lib "$TH_GO"
+  [ "$status" -eq 0 ]
+  [ -L "$TMP_HOME/.config/qt6ct/qt6ct.conf" ]
+  grep -qx 'style=kvantum' "$TMP_HOME/real.conf"
+}
+
+@test "theme manifest: four columns, and the same theme name everywhere" {
+  run awk -F'\t' '!/^#/ && NF && NF != 4' "$DEPLOY_ROOT/manifest/theme.tsv"
+  [ -z "$output" ]
+  grep -qF '"Tokyonight-Dark-Storm"' "$DEPLOY_ROOT/manifest/theme.tsv"
+  [ "$(grep -cF "'Tokyonight-Dark-Storm'" "$DEPLOY_ROOT/manifest/gsettings.tsv")" -eq 2 ]
+  grep -qx 'THEME_NAME=Tokyonight-Dark-Storm' "$DEPLOY_ROOT/steps/77-theme.sh"
+}
+
 @test "kdeconnect step: skipped without a graphical session" {
   run _lib "GUI=0; SHELL_WSL=0; DEPLOY_WSL=0; . '$DEPLOY_ROOT/steps/76-kdeconnect.sh' && step_run"
   [ "$status" -eq 0 ]
