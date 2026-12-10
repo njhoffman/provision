@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Toolkit themes: build the Tokyonight-Dark-Storm GTK theme into ~/.themes from
 # a pinned commit (upstream is archived), set the keys of manifest/theme.tsv in
-# the GTK 2, Qt, Kvantum, KDE and cursor settings, and apply the KvAdaptaDark
-# color scheme to KDE programs. GTK 3 and 4 settings come from the dotfiles,
-# gsettings from the gsettings step, and the icons, Qt styles and sassc from
-# the packages step. An installed theme is left alone: delete
-# ~/.themes/Tokyonight-Dark-Storm to build it again. Graphical hosts only.
+# the GTK 2, Qt, KDE and cursor settings, and, where no theme has been chosen
+# yet, choose tokyonight-storm with ~/.shell's desktop-theme (the link
+# ~/.themes/Current, Kvantum's theme and KDE's colors); a choice already made is
+# kept. GTK 3 and 4 settings come from the dotfiles, gsettings from the
+# gsettings step, and the icons, Qt styles and sassc from the packages step. An
+# installed theme is left alone: delete ~/.themes/Tokyonight-Dark-Storm to build
+# it again. Graphical hosts only.
 
 # shellcheck disable=SC2034 # STEP_* are read by ./deploy
 # shellcheck disable=SC2088 # "~/..." strings are display labels, not paths
@@ -15,7 +17,8 @@ STEP_TIERS='full'
 THEME_NAME=Tokyonight-Dark-Storm
 THEME_URL=${THEME_URL:-https://github.com/Fausto-Korpsvart/Tokyonight-GTK-Theme}
 THEME_REV=${THEME_REV:-6c340e058e84c1975a038a8e5d1e384477225dc0}
-THEME_KDE_SCHEME=KvAdaptaDark
+THEME_DEFAULT=tokyonight-storm
+THEME_SWITCH=${THEME_SWITCH:-${SHELL_ROOT:-$HOME/.shell}/scripts/desktop-theme}
 THEME_MANIFEST=${THEME_MANIFEST:-$DEPLOY_ROOT/manifest/theme.tsv}
 
 theme_installed() {
@@ -85,16 +88,19 @@ theme_backup() {
   mkdir -p "${dest%/*}" && cp -pL "$1" "$dest"
 }
 
-theme_kde_colors() {
-  local file=$HOME/.config/kdeglobals
-  if [[ $(theme_ini_get "$file" General ColorScheme) == "$THEME_KDE_SCHEME" ]]; then
-    ui_present "KDE colors" "$THEME_KDE_SCHEME"
-  elif ! command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-    ui_skipped "KDE colors" "plasma-apply-colorscheme not installed"
-  elif [[ -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
-    ui_skipped "KDE colors" "needs the desktop session; rerun there"
+# Choose the default theme, unless one is chosen and still installed.
+theme_choose() {
+  local link=$HOME/.themes/Current
+  if [[ -L $link && -e $link ]]; then
+    ui_present "~/.themes/Current" "$(basename "$(readlink "$link")")"
+  elif [[ ! -x $THEME_SWITCH ]]; then
+    ui_skipped "~/.themes/Current" "desktop-theme not found (update ~/.shell)"
+  elif ((DRY_RUN)); then
+    ui_planned "~/.themes/Current" "desktop-theme $THEME_DEFAULT"
+  elif ! theme_installed; then
+    ui_skipped "~/.themes/Current" "$THEME_NAME not installed"
   else
-    ui_run "KDE colors $THEME_KDE_SCHEME" timeout 30 plasma-apply-colorscheme "$THEME_KDE_SCHEME"
+    ui_run "desktop-theme $THEME_DEFAULT" "$THEME_SWITCH" "$THEME_DEFAULT"
   fi
 }
 
@@ -131,6 +137,6 @@ step_run() {
     fi
   done <"$THEME_MANIFEST"
 
-  theme_kde_colors || rc=1
+  theme_choose || rc=1
   return "$rc"
 }

@@ -1,8 +1,10 @@
 # Toolkit theme settings the theme step writes on graphical hosts. Tab-separated.
 # file (under $HOME)	section (- for none)	key	value
 # GTK 3 and 4 are in the dotfiles (~/.config/gtk-3.0, gtk-4.0); gsettings keys are in gsettings.tsv.
+# The GTK theme is always "Current", a link in ~/.themes that ~/.shell's desktop-theme moves; it also
+# sets Kvantum's theme and KDE's colors.
 # These files also hold each tool's own state (window geometry), so only these keys are set.
-.gtkrc-2.0	-	gtk-theme-name	"Tokyonight-Dark-Storm"
+.gtkrc-2.0	-	gtk-theme-name	"Current"
 .gtkrc-2.0	-	gtk-icon-theme-name	"breeze-dark"
 .gtkrc-2.0	-	gtk-cursor-theme-name	"breeze_cursors"
 .gtkrc-2.0	-	gtk-font-name	"Noto Sans,  10"
@@ -14,6 +16,5 @@
 .config/qt6ct/qt6ct.conf	Appearance	icon_theme	breeze-dark
 .config/qt6ct/qt6ct.conf	Appearance	custom_palette	false
 .config/qt6ct/qt6ct.conf	Fonts	general	"Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
-.config/Kvantum/kvantum.kvconfig	General	theme	KvAdaptaDark
 .config/kdeglobals	Icons	Theme	breeze-dark
 .local/share/icons/default/index.theme	Icon Theme	Inherits	breeze_cursors

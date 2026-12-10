@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-10
+
+### Changed
+
+- The GTK theme is set as `Current`, the link in `~/.themes` that `~/.shell`'s `desktop-theme` (0.199.0) moves, so a
+  deploy keeps the theme you switched to. The `theme` step picks Tokyonight-Dark-Storm only where none is chosen.
+
 ## [0.13.0] - 2026-12-09
 
 ### Added
