@@ -1,0 +1,3 @@
+# GEM: gem install --user-install for the toolsets step
+# Written by bin/tools-snapshot on charon (2026-12-10); prune freely, it is reread as is.
+colorls

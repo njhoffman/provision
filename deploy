@@ -270,7 +270,7 @@ ui_banner "~/.shell deploy" \
 STEP_FILES=()
 for f in "$DEPLOY_ROOT"/steps/[0-9][0-9]-*.sh; do
   name=$(_step_name "$f")
-  [[ -n $ONLY ]] && ! _csv_has "$ONLY" "$name" && [[ $name != preflight ]] && continue
+  [[ -n $ONLY ]] && ! _csv_has "$ONLY,$WITH" "$name" && [[ $name != preflight ]] && continue
   _csv_has "$SKIP" "$name" && [[ $name != preflight ]] && continue
   STEP_FILES+=("$f")
 done
@@ -284,7 +284,9 @@ done
 if [[ -n $WITH ]]; then
   IFS=',' read -ra _want <<<"$WITH"
   for w in "${_want[@]}"; do
-    [[ -e $DEPLOY_ROOT/post/$w.sh ]] || { printf 'deploy: unknown post-step %s (see --list)\n' "$w" >&2; exit 2; }
+    [[ -e $DEPLOY_ROOT/post/$w.sh ]] && continue
+    # A regular step runs anyway (--with adds it to what --only selects).
+    compgen -G "$DEPLOY_ROOT/steps/[0-9][0-9]-$w.sh" >/dev/null || { printf 'deploy: unknown post-step %s (see --list)\n' "$w" >&2; exit 2; }
   done
 fi
 

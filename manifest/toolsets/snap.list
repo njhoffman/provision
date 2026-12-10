@@ -1,0 +1,18 @@
+# SNAP<TAB>FLAGS (- = none): snap install for the apps step
+# Written by bin/tools-snapshot on charon (2026-12-10); prune freely, it is reread as is.
+alfacast	-
+appx	-
+brave	-
+cavalier	-
+claudeai-desktop	-
+desktop-security-center	-
+firefox	-
+firmware-updater	-
+gifcurry	-
+ngrok	-
+prompting-client	-
+pygpt	-
+snap-store	-
+snapd-desktop-integration	-
+thunderbird	-
+vidcutter	-

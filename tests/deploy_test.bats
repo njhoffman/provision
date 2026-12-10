@@ -789,9 +789,9 @@ _nvim_remote() {
   [ "$(sort -u <<<"$output")" = "github.com/o/r" ]
 }
 
-# --- post/toolsets --------------------------------------------------------------
+# --- steps/81-toolsets --------------------------------------------------------------
 
-# post/toolsets.sh over lists in $TMP_HOME/ts with stub cargo, go, uv, pnpm (and
+# 81-toolsets.sh over lists in $TMP_HOME/ts with stub cargo, go, uv, pnpm (and
 # cargo-binstall when BINSTALL=1). Each stub logs its install calls to
 # $TMP_HOME/calls and reports as installed what $TMP_HOME/have-<tool> lists;
 # an install of a name in $TMP_HOME/broken fails.
@@ -833,7 +833,7 @@ echo "pnpm \$*" >>'$TMP_HOME/calls'; exit 0
 SH
   [ "${BINSTALL:-0}" = 1 ] && printf '#!/bin/sh\n' >"$b/cargo-binstall"
   chmod +x "$b"/*
-  PATH="$b:/usr/bin:/bin" TOOLSETS_DIR="$TMP_HOME/ts" _lib ". '$DEPLOY_ROOT/post/toolsets.sh' && step_run"
+  PATH="$b:/usr/bin:/bin" TOOLSETS_DIR="$TMP_HOME/ts" _lib ". '$DEPLOY_ROOT/steps/81-toolsets.sh' && step_run"
 }
 
 _ts_lists() {
@@ -876,7 +876,7 @@ _ts_lists() {
 @test "toolsets: dry run installs nothing; no lists is skipped" {
   run _toolsets
   [ "$status" -eq 0 ]
-  [[ "$output" =~ "scripts/tools-snapshot writes them" ]]
+  [[ "$output" =~ "bin/tools-snapshot writes them" ]]
   _ts_lists
   DRY_RUN=1 run _toolsets
   [ "$status" -eq 0 ]
@@ -907,6 +907,77 @@ _ts_lists() {
   ! grep -q -- "--force" "$TMP_HOME/calls"
   ! grep -q "^pipx" "$TMP_HOME/calls"
   [[ "$output" =~ "uv".*"1 of 1 failed" ]]
+}
+
+@test "toolsets: luarocks and gems that are missing are installed for the user" {
+  mkdir -p "$TMP_HOME/ts" "$TMP_HOME/tsbin"
+  printf '# h\nbusted\nluv\n' >"$TMP_HOME/ts/luarocks.list"
+  printf 'colorls\nlolcat\n' >"$TMP_HOME/ts/gem.list"
+  printf '#!/bin/sh\ncase "$*" in *list*) printf "luv\\t1\\tinstalled\\t/x\\n"; exit;; esac\necho "luarocks $*" >>"%s/calls"; cat >/dev/null\n' "$TMP_HOME" >"$TMP_HOME/tsbin/luarocks"
+  printf '#!/bin/sh\n[ "$1" = list ] && { echo lolcat; exit; }\necho "gem $*" >>"%s/calls"\n' "$TMP_HOME" >"$TMP_HOME/tsbin/gem"
+  run _toolsets
+  [ "$status" -eq 0 ]
+  [ "$(cat "$TMP_HOME/calls")" = "$(printf 'luarocks --lua-version 5.1 install --local busted\ngem install --user-install --no-document colorls')" ]
+}
+
+@test "toolsets: a regular step of the full tier, without sudo" {
+  grep -qx "STEP_TIERS='full'" "$DEPLOY_ROOT/steps/81-toolsets.sh"
+  ! _lib '. "$DEPLOY_ROOT/steps/81-toolsets.sh"; [ "${STEP_SUDO:-0}" = 1 ]'
+}
+
+@test "tools: fzf comes from Go and is not fetched a second time on --upgrade; without Go, the release" {
+  mkdir -p "$TMP_HOME/bin"
+  local run_it="UPGRADE=1; DRY_RUN=0; have=; has() { [ \"\$1\" = fzf ] && { [ -n \"\$have\" ]; return; }; [ \"\$1\" = go ] && [ -n \"\$withgo\" ]; }
+    ui_run() { shift; \"\$@\"; }; ui_skipped() { :; }; _install_go() { have=1; echo \"go \$1\"; }; gh_install() { have=1; echo \"gh \$3\"; }
+    manifest_rows() { grep '^fzf' '$DEPLOY_ROOT/manifest/packages.tsv' | tr -s '\\t'; }; step_run"
+  run _tools "withgo=1; $run_it"
+  [ "$output" = "go github.com/junegunn/fzf" ]
+  run _tools "withgo=; $run_it"
+  [ "$output" = "gh junegunn/fzf" ]
+}
+
+# --- steps/82-apps --------------------------------------------------------------
+
+# 82-apps.sh over lists in $TMP_HOME/ts with stub snap and flatpak, as_root
+# unprivileged; installs are logged to $TMP_HOME/calls.
+_apps() {
+  local b=$TMP_HOME/appbin
+  mkdir -p "$b" "$TMP_HOME/ts"
+  printf '#!/bin/sh\n[ "$1" = list ] && { printf "Name Version\\nfirefox 1\\n"; exit; }\necho "snap $*" >>"%s/calls"; cat >/dev/null\n' "$TMP_HOME" >"$b/snap"
+  printf '#!/bin/sh\n[ "$1" = list ] && { echo org.here.App; exit; }\necho "flatpak $*" >>"%s/calls"\n' "$TMP_HOME" >"$b/flatpak"
+  chmod +x "$b"/*
+  printf '# h\nfirefox\t-\npowershell\t--classic\nvidcutter\t-\n' >"$TMP_HOME/ts/snap.list"
+  printf 'org.here.App\tflathub\norg.new.App\tflathub\norg.two.App\tflathub\norg.odd.App\tnowhere\n' >"$TMP_HOME/ts/flatpak.list"
+  PATH="$b:/usr/bin:/bin" TOOLSETS_DIR="$TMP_HOME/ts" _lib "GUI=${APPS_GUI:-1}; is_wsl() { return 1; }; as_root() { \"\$@\"; }; . '$DEPLOY_ROOT/steps/82-apps.sh' && step_run"
+}
+
+@test "apps step: installs the missing snaps and flatpaks, adding a remote once; an unknown remote fails" {
+  run _apps
+  [ "$status" -eq 1 ]
+  [ "$(cat "$TMP_HOME/calls")" = "$(printf '%s\n' \
+    'snap install --classic powershell' 'snap install vidcutter' \
+    'flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo' \
+    'flatpak install --system --noninteractive -y flathub org.new.App' \
+    'flatpak install --system --noninteractive -y flathub org.two.App')" ]
+  [[ "$output" =~ "no URL known for the remote nowhere" ]]
+}
+
+@test "apps step: dry run installs nothing; skipped without a graphical session" {
+  DRY_RUN=1 run _apps
+  [ ! -e "$TMP_HOME/calls" ]
+  [[ "$output" =~ "snap install vidcutter" ]]
+  APPS_GUI=0 run _apps
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ "no graphical session" ]]
+  [ ! -e "$TMP_HOME/calls" ]
+}
+
+@test "apps step: every remote flatpak.list names has a URL" {
+  local r
+  for r in $(grep -v '^#' "$PROVISION_ROOT/manifest/toolsets/flatpak.list" | cut -f2 | sort -u); do
+    run _lib ". '$DEPLOY_ROOT/steps/82-apps.sh' && _apps_remote_url $r"
+    [ "$status" -eq 0 ]
+  done
 }
 
 # --- stash post-step (fstab automount) ------------------------------------------

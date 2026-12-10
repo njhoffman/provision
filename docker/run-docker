@@ -46,10 +46,11 @@ for image in "${images[@]}"; do
   # DEPLOY_GUI=0: the container has no display. Without the pin, the first run's display
   # manager makes graphical.target the default, and the second run would see a GUI host
   # and do the fonts and the login screen for the first time.
+  # toolsets and apps are left out: hundreds of programs, hours of building.
   docker run --rm -t ${GITHUB_TOKEN:+-e GITHUB_TOKEN} -e DEPLOY_GUI=0 "$tag" bash -c "
-      ~/git/provision/deploy --yes --tier $tier; first=\$?
+      ~/git/provision/deploy --yes --tier $tier --skip toolsets,apps; first=\$?
       printf '\n\n######## SECOND RUN ########\n'
-      ~/git/provision/deploy --yes --tier $tier; second=\$?
+      ~/git/provision/deploy --yes --tier $tier --skip toolsets,apps; second=\$?
       exit \$(( first * 10 + second ))" 2>&1 | tee -a "$log"
   status=${PIPESTATUS[0]}
   # Items the second run's summary lists under "Changed". zinit refresh, zcompile and

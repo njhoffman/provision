@@ -1,7 +1,17 @@
-# PACKAGE: pnpm add -g for deploy --with toolsets
-# Written by scripts/tools-snapshot on charon (2026-11-14); prune freely, it is reread as is.
-acorn
+# PACKAGE: pnpm add -g for deploy's toolsets step
+# Written by bin/tools-snapshot on charon (2026-12-10); prune freely, it is reread as is.
 @airbnb/node-memwatch
+@eslint/js
+@fsouza/prettierd
+@github/copilot
+@githubnext/github-copilot-cli
+@google/gemini-cli
+@ldegio/agtop
+@mockoon/cli
+@openai/codex
+@redocly/cli
+@vibe-kit/grok-cli
+acorn
 browserslist
 carapace
 ccusage
@@ -14,7 +24,6 @@ eslint
 eslint-config-airbnb-base
 eslint-config-prettier
 eslint-config-standard
-@eslint/js
 eslint-plugin-import
 eslint-plugin-jest
 eslint-plugin-prettier
@@ -22,16 +31,12 @@ eslint-plugin-promise
 eslint-watch
 esw
 fast-cli
-@fsouza/prettierd
 generator-eslint
 generator-mocha
 gifify
-@github/copilot
-github-files-fetcher
-@githubnext/github-copilot-cli
 git-stats
+github-files-fetcher
 globals
-@google/gemini-cli
 gulp
 hexdump
 how-2
@@ -42,17 +47,15 @@ jest
 jira
 jira-cli
 jiti
-jsonlint
-json-server
 js-yaml
-@ldegio/agtop
+json-server
+jsonlint
 markdownlint
 markdownlint-cli
 marked
 mcp-hub
 mdr
 mmdc
-@mockoon/cli
 neovim
 ngrok
 node
@@ -60,7 +63,6 @@ nodemon
 npm
 npm-check
 npm-check-updates
-@openai/codex
 opencode-ai
 please-use-pnpm
 prettier
@@ -70,18 +72,16 @@ prettier-plugin-toml
 pretty-repl
 puppeteer
 pwmetrics
-@redocly/cli
 regexplain
 speedometer
 stylelint
 tailwindcss
 tracerbench
-tsc
 ts-node
+tsc
 twilio
 typescript
 ultra-runner
-@vibe-kit/grok-cli
 webtorrent
 webtorrent-cli
 yaml

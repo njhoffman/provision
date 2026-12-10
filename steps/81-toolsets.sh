@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # Install the tools in manifest/toolsets/*.list (written on a configured
-# host by scripts/tools-snapshot) that this host lacks: cargo crates through
+# host by bin/tools-snapshot) that this host lacks: cargo crates through
 # cargo-binstall when it is installed (prebuilt binaries, compiling only as its
 # fallback), else cargo install --locked; go install PACKAGE@latest; uv tool
-# install (with its --with extras, and --from git+SOURCE); pnpm add -g. Present tools are counted,
+# install (with its --with extras, and --from git+SOURCE); pnpm add -g;
+# luarocks install --local; gem install --user-install. Present tools are counted,
 # not reinstalled (updates stay with cargo install-update, gup, uv tool
 # upgrade, pnpm update -g). A uv install blocked by executables an old pipx
 # venv or pip --user install left in ~/.local/bin takes them over (pipx
 # uninstall, then --force); other clashing files are kept and the install fails.
-# A failed install is reported and the rest go on.
+# Lua rocks go in ~/.luarocks, gems in the user's gem directory. A failed install is reported and the rest go on.
 # No root needed.
 
 # shellcheck disable=SC2034 # STEP_* (and globals like SUDO_KEEPALIVE_PID) are read by ./deploy
-STEP_TITLE='Toolsets (cargo, go, uv, pnpm lists)'
+STEP_TITLE='Toolsets (cargo, go, uv, pnpm, luarocks, gem lists)'
+STEP_TIERS='full'
 
 TOOLSETS_DIR=${TOOLSETS_DIR:-$DEPLOY_ROOT/manifest/toolsets}
 
@@ -228,15 +230,55 @@ print(" ".join((d or {}).get("dependencies", {})))' 2>/dev/null) "
   ((failed == 0))
 }
 
+# _toolsets_names KIND HAVE CMD...: KIND.list's names (one a line) not among
+# HAVE (space-separated), each installed with CMD NAME.
+_toolsets_names() {
+  local kind=$1 have=" $2 " name total=0 present=0 failed=0
+  shift 2
+  # fd 3: an install must not read the list from stdin.
+  while read -r -u 3 name _; do
+    total=$((total + 1))
+    if [[ $have == *" $name "* ]]; then
+      present=$((present + 1))
+      continue
+    fi
+    _toolset_install "$name" "$kind $name" "$@" "$name" || failed=$((failed + 1))
+  done 3< <(_toolset_rows "$TOOLSETS_DIR/$kind.list")
+  _toolset_summary "$kind" "$present" "$total" "$failed"
+  ((failed == 0))
+}
+
+_toolsets_luarocks() {
+  [[ -f $TOOLSETS_DIR/luarocks.list ]] || return 0
+  if ! has luarocks; then
+    ui_skipped "luarocks" "luarocks not found (the packages step installs it)"
+    return 0
+  fi
+  # Lua 5.1, which Neovim's LuaJIT runs.
+  _toolsets_names luarocks "$(luarocks --lua-version 5.1 list --porcelain 2>/dev/null | cut -f1 | tr '\n' ' ')" \
+    luarocks --lua-version 5.1 install --local
+}
+
+_toolsets_gem() {
+  [[ -f $TOOLSETS_DIR/gem.list ]] || return 0
+  if ! has gem; then
+    ui_skipped "gem" "gem not found"
+    return 0
+  fi
+  _toolsets_names gem "$(gem list --local --no-versions 2>/dev/null | tr '\n' ' ')" gem install --user-install --no-document
+}
+
 step_run() {
   local rc=0
   if ! ls "$TOOLSETS_DIR"/*.list >/dev/null 2>&1; then
-    ui_skipped "toolsets" "no lists in ${TOOLSETS_DIR/#$HOME/\~} (scripts/tools-snapshot writes them)"
+    ui_skipped "toolsets" "no lists in ${TOOLSETS_DIR/#$HOME/\~} (bin/tools-snapshot writes them)"
     return 0
   fi
   _toolsets_cargo || rc=1
   _toolsets_go || rc=1
   _toolsets_uv || rc=1
   _toolsets_pnpm || rc=1
+  _toolsets_luarocks || rc=1
+  _toolsets_gem || rc=1
   return "$rc"
 }

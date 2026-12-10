@@ -10,9 +10,14 @@ STEP_TITLE='Release tools'
 
 step_run() {
   local rc=0 cmd tier method source extra primary
+  local -A seen=()
   while IFS=$'\t' read -r cmd _ method source extra; do
     [[ $method == apt ]] && continue
     primary=$(manifest_primary_cmd "$cmd")
+    # A later row for the same commands is the fallback of an earlier one (fzf):
+    # not a second copy on --upgrade.
+    if [[ -n ${seen[$cmd]:-} ]] && manifest_cmds_present "$cmd"; then continue; fi
+    seen[$cmd]=1
     if manifest_cmds_present "$cmd" && ((!UPGRADE)); then
       ui_present "$primary" "$(command -v "$primary")"
       continue

@@ -1,5 +1,5 @@
-# TOOL<TAB>WITH<TAB>SOURCE (WITH comma-separated, - = none; SOURCE - = PyPI, else a git URL): uv tool install for deploy --with toolsets
-# Written by scripts/tools-snapshot on charon (2026-11-14); prune freely, it is reread as is.
+# TOOL<TAB>WITH<TAB>SOURCE (WITH comma-separated, - = none; SOURCE - = PyPI, else a git URL): uv tool install for deploy's toolsets step
+# Written by bin/tools-snapshot on charon (2026-12-10); prune freely, it is reread as is.
 ansible-lint	-
 assume	jmespath
 awesome-finder	-
@@ -9,7 +9,9 @@ black	-
 bpytop	-
 certipy	-
 clang-format	-
+clang-tidy	-	-
 commonmark	-
+cortex-cheatsheets	-	https://github.com/njhoffman/cortex
 coverage	-
 datapackage	-
 eyed3	-
@@ -20,6 +22,7 @@ git-overview	-
 hjson	-
 howdoi	-
 httpie	-
+i3-me	-	https://github.com/njhoffman/i3-me
 identify	-
 ipython	-
 jc	-
@@ -27,6 +30,7 @@ jqed	-
 jupyter-console	-
 justx	-
 keep	-
+keytrace	-	https://github.com/njhoffman/keytrace
 langchainplus-sdk	-
 llm-term	-
 lyrics-in-terminal	-
@@ -66,6 +70,7 @@ sas7bdat	-
 saws	-
 shell-gpt	click
 shtab	-
+songfetch	-	https://github.com/ekrlstd/songfetch
 sparqlwrapper	-
 spotdl	-
 spotify-cli-linux	-

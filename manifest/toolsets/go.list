@@ -1,5 +1,5 @@
-# BINARY<TAB>PACKAGE: go install PACKAGE@latest for deploy --with toolsets
-# Written by scripts/tools-snapshot on charon (2026-11-14); prune freely, it is reread as is.
+# BINARY<TAB>PACKAGE: go install PACKAGE@latest for deploy's toolsets step
+# Written by bin/tools-snapshot on charon (2026-12-10); prune freely, it is reread as is.
 ai-sessions	github.com/yoavf/ai-sessions-mcp/cmd/ai-sessions
 awesome-cli	github.com/umutphp/awesome-cli
 callgraph	golang.org/x/tools/cmd/callgraph
@@ -20,24 +20,24 @@ fillswitch	github.com/jimmyfrasche/closed/cmds/fillswitch
 fx	github.com/antonmedv/fx
 gdu	github.com/dundee/gdu
 gittop	github.com/hjr265/gittop
+go-md2man	github.com/cpuguy83/go-md2man
+go-search	github.com/tj/go-search
+go-spotify-cli	github.com/envoy49/go-spotify-cli
 gocode	github.com/mdempsky/gocode
 gofind	github.com/fzipp/gofind
 goimports	golang.org/x/tools/cmd/goimports
 golangci-lint	github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 golangci-lint-langserver	github.com/nametake/golangci-lint-langserver
-go-md2man	github.com/cpuguy83/go-md2man
 gomvp	github.com/abenz1267/gomvp
 gopls	golang.org/x/tools/gopls
 gore	github.com/x-motemen/gore/cmd/gore
 gorename	golang.org/x/tools/cmd/gorename
 gosearch	github.com/hvnsweeting/gosearch
-go-search	github.com/tj/go-search
-go-spotify-cli	github.com/envoy49/go-spotify-cli
 gotestfmt	github.com/gotesttools/gotestfmt/v2/cmd/gotestfmt
 gotestsum	gotest.tools/gotestsum
 govulncheck	golang.org/x/vuln/cmd/govulncheck
-gqlgenc	github.com/gqlgo/gqlgenc
 gqlgen	github.com/99designs/gqlgen
+gqlgenc	github.com/gqlgo/gqlgenc
 gum	github.com/charmbracelet/gum
 guru	golang.org/x/tools/cmd/guru
 hub-tool	github.com/docker/hub-tool
@@ -74,8 +74,8 @@ sesh	github.com/joshmedeski/sesh
 slit	github.com/tigrawap/slit/cmd/slit
 tailscale	tailscale.com/cmd/tailscale
 termshark	github.com/gcla/termshark/v2/cmd/termshark
-tparse	github.com/mfridman/tparse
 tp	github.com/minefuto/tp
+tparse	github.com/mfridman/tparse
 tpl	github.com/bluebrown/go-template-cli/cmd/tpl
 treekei	github.com/zihao-liu-qs/treekei/cmd/treekei
 xcaddy	github.com/caddyserver/xcaddy/cmd/xcaddy

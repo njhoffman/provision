@@ -1,35 +1,46 @@
 #!/usr/bin/env bash
-# tools-snapshot [-o DIR] [--dry-run]: write this host's globally installed
-# command-line tools to manifest/toolsets/ (or DIR), for
-# `deploy --with toolsets` to install on other hosts:
+# tools-snapshot [-o DIR] [--merge] [--dry-run]: write this host's globally installed
+# programs to manifest/toolsets/ (or DIR), for deploy's toolsets and apps steps
+# to install on other hosts:
 #
 #   cargo.list  CRATE<TAB>BINS<TAB>SOURCE   cargo install --list (SOURCE: - for crates.io, else a git URL)
 #   go.list     BINARY<TAB>PACKAGE           ~/go/bin, each binary's main package (go version -m)
 #   uv.list     TOOL<TAB>WITH<TAB>SOURCE     uv tool list --show-with (WITH: comma-separated, or -;
 #                                            SOURCE: - for PyPI, else a git URL, from the tool's receipt)
 #   pnpm.list   PACKAGE                      pnpm's global packages
+#   luarocks.list ROCK                       Lua 5.1 rocks
+#   gem.list    GEM                          gems installed for this user (not Ruby's or apt's copies,
+#                                            nor what another of them depends on)
+#   snap.list   SNAP<TAB>FLAGS               snap apps (bases and runtimes left out; FLAGS: --classic or -)
+#   flatpak.list APP<TAB>REMOTE              flatpak apps
+#
+# --merge keeps every row a list already has and adds this host's: the union
+# of the hosts it ran on. Without it a list becomes this host's alone.
 #
 # Left out: whatever deploy already installs (a packages.tsv row naming the
 # command or the package), and the names in TOOLSETS_SNAPSHOT_SKIP (recipes and
-# project repos: alacritty, audit, glimmer). A crate or uv tool installed from a local
+# project repos: alacritty, audit, glimmer, prettypath). A crate or uv tool installed from a local
 # clone is listed with that clone's origin URL as its git SOURCE; one with no
-# remote is left out (noted on stderr). --dry-run prints the lists instead of writing.
+# remote is left out (noted on stderr). --dry-run prints the lists instead of
+# writing. A list whose package manager is missing here is left as it is.
 set -euo pipefail
 
 root=${PROVISION_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}
 out=$root/manifest/toolsets
 manifest=$root/manifest/packages.tsv
 dry=0
+merge=0
 while (($#)); do
   case $1 in
     -o) out=$2; shift ;;
     --dry-run) dry=1 ;;
-    -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --merge) merge=1 ;;
+    -h | --help) sed -n '2,/^set -/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "tools-snapshot: unknown option $1" >&2; exit 2 ;;
   esac
   shift
 done
-skip=" ${TOOLSETS_SNAPSHOT_SKIP:-alacritty audit glimmer} "
+skip=" ${TOOLSETS_SNAPSHOT_SKIP:-alacritty audit glimmer prettypath} "
 
 # Commands and package sources deploy's manifest already covers. Its columns
 # are tab-separated with runs of tabs (whitespace IFS collapses them): cmds,
@@ -70,7 +81,8 @@ cargo_list() {
   cargo install --list | awk '
     /^[^ ]/ { if (crate != "") print crate "\t" bins "\t" src
               crate = $1; bins = ""; src = "-"
-              if (match($0, /\(git\+[^)#?]*/)) src = substr($0, RSTART + 5, RLENGTH - 5)
+              if (match($0, /\((git\+)?https?:[^)#?]*/)) {
+                src = substr($0, RSTART + 1, RLENGTH - 1); sub(/^git\+/, "", src); sub(/\.git$/, "", src) }
               else if (match($0, /\(\/[^)]*\)/)) src = "path:" substr($0, RSTART + 1, RLENGTH - 2)
               next }
     /^    / { bins = bins (bins == "" ? "" : ",") $1 }
@@ -161,9 +173,48 @@ for name in sorted((d or {}).get("dependencies", {})):
     done
 }
 
+luarocks_list() {
+  command -v luarocks >/dev/null 2>&1 || return 0
+  luarocks --lua-version 5.1 list --porcelain 2>/dev/null | cut -f1 | while read -r rock; do
+    skipped "$rock" || printf '%s\n' "$rock"
+  done
+}
+
+gem_list() {
+  command -v ruby >/dev/null 2>&1 || return 0
+  ruby -rrubygems -e '
+    user, rest = Gem::Specification.partition { |s| s.base_dir == Gem.user_dir }
+    names = user.map(&:name) - rest.map(&:name)
+    deps = user.flat_map { |s| s.runtime_dependencies.map(&:name) }
+    puts (names - deps).uniq' 2>/dev/null
+}
+
+snap_list() {
+  command -v snap >/dev/null 2>&1 || return 0
+  snap list 2>/dev/null | awk 'NR > 1 && $NF !~ /base|snapd|core/ &&
+    $1 !~ /^(core[0-9]*|bare|snapd|gtk-common-themes)$/ && $1 !~ /^(gnome-[0-9c]|kf5-|mesa-|gaming-graphics-)/ {
+      print $1 "\t" ($NF ~ /classic/ ? "--classic" : "-") }'
+}
+
+flatpak_list() {
+  command -v flatpak >/dev/null 2>&1 || return 0
+  flatpak list --app --system --columns=application,origin 2>/dev/null
+}
+
+# merged LIST: the rows on stdin after LIST's own, one per first column.
+merged() {
+  { [[ -f $1 ]] && grep -vE '^[[:space:]]*(#|$)' "$1"; cat; } | awk -F'\t' '!seen[$1]++'
+}
+
 write() {
-  local name=$1 header=$2 body
-  body=$("${name}_list" | sort -u)
+  local name=$1 header=$2 cmd=${3:-$1} body
+  if ! command -v "$cmd" >/dev/null 2>&1 && ((!dry)); then
+    printf '%s.list: left as it is (no %s here)\n' "$name" "$cmd"
+    return 0
+  fi
+  body=$("${name}_list")
+  ((merge)) && body=$(printf '%s\n' "$body" | merged "$out/$name.list")
+  body=$(printf '%s\n' "$body" | sed '/^$/d' | LC_ALL=C sort -u)
   if ((dry)); then
     printf '== %s.list (%s)\n%s\n' "$name" "$(grep -c . <<<"$body" || true)" "$body"
     return 0
@@ -171,13 +222,17 @@ write() {
   mkdir -p "$out"
   {
     printf '# %s\n' "$header"
-    printf '# Written by scripts/tools-snapshot on %s (%s); prune freely, it is reread as is.\n' "$(uname -n)" "$(date +%F)"
+    printf '# Written by bin/tools-snapshot on %s (%s); prune freely, it is reread as is.\n' "$(uname -n)" "$(date +%F)"
     [[ -n $body ]] && printf '%s\n' "$body"
   } >"$out/$name.list"
   printf '%s.list: %s\n' "$name" "$(grep -c . <<<"$body" || true)"
 }
 
-write cargo 'CRATE<TAB>BINS<TAB>SOURCE (- = crates.io): cargo crates for deploy --with toolsets'
-write go 'BINARY<TAB>PACKAGE: go install PACKAGE@latest for deploy --with toolsets'
-write uv 'TOOL<TAB>WITH<TAB>SOURCE (WITH comma-separated, - = none; SOURCE - = PyPI, else a git URL): uv tool install for deploy --with toolsets'
-write pnpm 'PACKAGE: pnpm add -g for deploy --with toolsets'
+write cargo 'CRATE<TAB>BINS<TAB>SOURCE (- = crates.io): cargo crates for deploy'\''s toolsets step'
+write go 'BINARY<TAB>PACKAGE: go install PACKAGE@latest for deploy'\''s toolsets step'
+write uv 'TOOL<TAB>WITH<TAB>SOURCE (WITH comma-separated, - = none; SOURCE - = PyPI, else a git URL): uv tool install for deploy'\''s toolsets step'
+write pnpm 'PACKAGE: pnpm add -g for deploy'\''s toolsets step'
+write luarocks 'ROCK: luarocks install --local for the toolsets step'
+write gem 'GEM: gem install --user-install for the toolsets step' ruby
+write snap 'SNAP<TAB>FLAGS (- = none): snap install for the apps step'
+write flatpak 'APP<TAB>REMOTE: flatpak install --system for the apps step'

@@ -64,19 +64,22 @@ sqlite3				minimal	apt	sqlite3			-
 gawk				minimal	apt	gawk			-
 lua				minimal	apt	lua5.4			-
 luarocks			full	apt	luarocks			-
+-				full	apt	liblua5.1-0-dev		-
+flatpak				full	apt	flatpak			-	nowsl
+-				full	apt	ruby-gtksourceview4	-	nowsl
+-				full	apt	ruby-extlib		-
 pandoc				full	apt	pandoc			-
 shellcheck			full	apt	shellcheck		-
 
 # --- interactive tools the config wires up --------------------------------
 tmux				minimal	apt	tmux			-
-rg				minimal	apt	ripgrep			-
-fd				minimal	apt	fd-find			fdfind
-bat				minimal	apt	bat			batcat
+rg				minimal	gh	BurntSushi/ripgrep	ripgrep-[0-9.]+-{arch}-unknown-linux-(musl|gnu)\.tar\.gz
+fd				minimal	gh	sharkdp/fd		fd-v[0-9.]+-{arch}-unknown-linux-(musl|gnu)\.tar\.gz
+bat				minimal	gh	sharkdp/bat		bat-v[0-9.]+-{arch}-unknown-linux-(musl|gnu)\.tar\.gz
 jq				minimal	apt	jq			-
 direnv				minimal	apt	direnv			-
 bats				minimal	apt	bats			-
 parallel			full	apt	parallel		-
-fzf				minimal	gh	junegunn/fzf		fzf-[0-9.]+-linux_{arch}\.tar\.gz
 lsd				minimal	gh	lsd-rs/lsd		lsd-v[0-9.]+-{arch}-unknown-linux-gnu\.tar\.gz
 nvim				minimal	gh-opt	neovim/neovim		nvim-linux-{arch}\.tar\.gz
 
@@ -100,7 +103,6 @@ ssh-askpass			full	apt	ssh-askpass		-	nowsl
 fastfetch			full	gh-deb	fastfetch-cli/fastfetch	fastfetch-linux-{arch}-polyfilled\.deb
 gh				full	gh-deb	cli/cli		gh_[0-9.]+_linux_{arch}\.deb
 tv				full	gh	alexpasmantier/television	tv-[0-9.]+-{arch}-unknown-linux-gnu\.tar\.gz
-ghq				full	gh	x-motemen/ghq		ghq_linux_{arch}\.zip
 just				full	gh	casey/just		just-[0-9.]+-{arch}-unknown-linux-musl\.tar\.gz
 bun				full	gh	oven-sh/bun		bun-linux-{arch}\.zip
 tree-sitter			full	gh	tree-sitter/tree-sitter	tree-sitter-cli-linux-{arch}\.zip
@@ -188,6 +190,9 @@ claude				full	fn	install_claude		-
 aws,aws_completer		full	fn	install_awscli		-
 gup				full	go	github.com/nao1215/gup	-
 ghq				full	go	github.com/x-motemen/ghq	-
+# fzf: from Go where there is one (gup updates it); minimal hosts take the release.
+fzf				full	go	github.com/junegunn/fzf	-
+fzf				minimal	gh	junegunn/fzf		fzf-[0-9.]+-linux_{arch}\.tar\.gz
 lazygit				full	go	github.com/jesseduffield/lazygit	-
 lazydocker			full	go	github.com/jesseduffield/lazydocker	-
 xurls				full	go	mvdan.cc/xurls/v2/cmd/xurls	-

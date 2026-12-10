@@ -1,11 +1,12 @@
-# CRATE<TAB>BINS<TAB>SOURCE (- = crates.io): cargo crates for deploy --with toolsets
-# Written by scripts/tools-snapshot on charon (2026-11-14); prune freely, it is reread as is.
+# CRATE<TAB>BINS<TAB>SOURCE (- = crates.io): cargo crates for deploy's toolsets step
+# Written by bin/tools-snapshot on charon (2026-12-10); prune freely, it is reread as is.
 alt	alt	-
 ast-grep	ast-grep,sg	-
 bandwhich	bandwhich	-
 battop	battop	-
 bottom	btm	-
 broot	broot	-
+cargo-audit	cargo-audit	-
 cargo-make	cargo-make,makers	-
 cargo-restore	cargo-restore	https://github.com/itsjunetime/cargo-restore
 cargo-update	cargo-install-update,cargo-install-update-config	-
@@ -18,8 +19,8 @@ du-dust	dust	-
 emojify	emojify	-
 eza	eza	-
 fzf-make	fzf-make	-
-ghgrab	ghg,ghgrab	-
 gh-xplr	gh-xplr	-
+ghgrab	ghg,ghgrab	-
 gifski	gifski	-
 git-delta	delta	-
 git-interactive-rebase-tool	interactive-rebase-tool	-
@@ -61,9 +62,9 @@ serie	serie	-
 shellharden	shellharden	-
 spotifyd	spotifyd	-
 spt	spt	-
+st	st	-
 starship	starship	-
 strace-tui	strace-tui	-
-st	st	-
 stylua	stylua	-
 suvadu	suv,suvadu	-
 tealdeer	tldr	-

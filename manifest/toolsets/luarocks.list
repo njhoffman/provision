@@ -1,0 +1,26 @@
+# ROCK: luarocks install --local for the toolsets step
+# Written by bin/tools-snapshot on charon (2026-12-10); prune freely, it is reread as is.
+argparse
+bit32
+busted
+cluacov
+cosmo
+datafile
+dkjson
+lpeg
+lua-filesize
+lua-term
+lua_cliargs
+luacheck
+luacov
+luafilesystem
+luassert
+luasystem
+luv
+mediator_lua
+nvim-ufo
+penlight
+promise-async
+say
+ui.nvim
+vusted

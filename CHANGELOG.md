@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-10
+
+### Added
+
+- Toolsets: Lua rocks and gems (`luarocks.list`, `gem.list`, installed per user), and a step `apps` for desktop apps
+  (`snap.list`, `flatpak.list`; graphical hosts, needs sudo).
+- `tools-snapshot --merge` adds this host's programs to the lists instead of replacing them, and it writes the four
+  new lists. A list whose package manager is missing is left as it is.
+- Toolset rows, the union of charon's and minerva's programs: cargo-audit, clang-tidy, cortex-cheatsheets, i3-me,
+  keytrace and songfetch.
+- Packages: flatpak, the Lua 5.1 headers (Lua rocks build against them), ruby-gtksourceview4 and ruby-extlib.
+
+### Changed
+
+- `toolsets` is a regular step of the full tier, no longer a post-step: every workstation deploy installs the full
+  lists (`--skip toolsets,apps` leaves them out). `--with toolsets` still works.
+- ripgrep, fd and bat come from their GitHub releases instead of apt, whose versions are behind. A host that has
+  apt's keeps it until it is removed.
+- fzf and ghq are installed with Go, so `gup` updates them; on minimal hosts, which have no Go, fzf still comes from its
+  GitHub release.
+
+### Fixed
+
+- `tools-snapshot` keeps the source of a crate installed from a git URL: cargo no longer prints it with `git+`.
+
 ## [0.14.0] - 2026-12-10
 
 ### Changed

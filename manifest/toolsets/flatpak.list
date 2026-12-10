@@ -1,0 +1,20 @@
+# APP<TAB>REMOTE: flatpak install --system for the apps step
+# Written by bin/tools-snapshot on charon (2026-12-10); prune freely, it is reread as is.
+com.github.neithern.g4music	flathub
+com.github.qarmin.czkawka	flathub
+com.github.tchx84.Flatseal	flathub
+com.obsproject.Studio	flathub
+com.stremio.Stremio	flathub
+io.elementary.calculator	appcenter
+io.elementary.camera	appcenter
+io.elementary.capnet-assist	appcenter
+io.elementary.music	appcenter
+io.elementary.screenshot	appcenter
+io.elementary.videos	appcenter
+io.github.TheWisker.Cavasik	flathub
+it.mijorus.gearlever	flathub
+net.corluma.Corluma	flathub
+org.gnome.Epiphany	appcenter
+org.gnome.Papers	appcenter
+org.kde.konsole	flathub
+org.torproject.torbrowser-launcher	flathub
