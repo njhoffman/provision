@@ -2064,6 +2064,10 @@ _display() { # run 78-display.sh functions with a fake greeter and themes dir
   diff <(grep -v '^Current=' "$DEPLOY_ROOT/sddm/zz-shell.conf") <(grep -v '^Current=' "$TMP_HOME/out")
 }
 
+@test "display: the drop-in raises X's open-file limit and keeps it off the network" {
+  grep -qx 'ServerArguments=-nolisten tcp -lf 65536' <(sed -n '/^\[X11\]/,$p' "$DEPLOY_ROOT/sddm/zz-shell.conf")
+}
+
 @test "display: SDDM < 0.21 (no Qt 6 greeter) gets breeze, or the built-in default without it" {
   mkdir -p "$TMP_HOME/themes/breeze"
   run _display "display_sddm_dropin '$TMP_HOME/out'"

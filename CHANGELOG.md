@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.4] - 2026-12-09
+
+### Fixed
+
+- SDDM starts X with an open-file limit of 65536 (`ServerArguments=-nolisten tcp -lf 65536`). X inherited a limit of
+  1024; at that limit no program could open a window and X logged millions of `accept() failed` lines. Takes effect at
+  the next X start after `deploy --only display`.
+
 ## [0.12.3] - 2026-12-08
 
 ### Changed
