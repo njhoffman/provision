@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-11
+
+### Changed
+
+- `recipe install docker` installs Ubuntu's `docker.io`, buildx and Compose v2, replacing Docker CE when it is there:
+  Docker's own repo is per release, so a release upgrade turned it off and the updates stopped.
+
 ## [0.15.4] - 2026-12-11
 
 ### Fixed

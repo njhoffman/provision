@@ -115,7 +115,7 @@ task	go	github.com/go-task/task/v3/cmd/task	dev,build	Taskfile runner
 ergo	go	github.com/cristianoliveira/ergo	dev,web	Reverse proxy for local dev with .dev domains
 migrate	go	-tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate	dev,db	golang-migrate with postgres driver
 jira	go	github.com/ankitpokhrel/jira-cli/cmd/jira	dev,work	Jira CLI
-docker	recipe	-	dev,containers	Docker CE from the official apt repo
+docker	recipe	-	dev,containers	Docker from Ubuntu's packages (replaces Docker CE)
 podman	apt	podman	dev,containers	Daemonless containers
 k9s	go	github.com/derailed/k9s	dev,k8s	Kubernetes TUI
 kubecolor	go	github.com/hidetatz/kubecolor/cmd/kubecolor	dev,k8s	Colorized kubectl (alias kubectl=kubecolor)
