@@ -3,7 +3,8 @@
 # and enable it (WantedBy=xsession.target), create ~/.config/clipd/config.toml from
 # share/clipd/config.example.toml when it is missing, and start the daemon, or
 # restart it when its link, unit file or code changed (user_unit_refresh).
-# X sessions only; `clipd yank` and the history need neither.
+# X sessions, and WSL, which has none: there the unit starts with default.target
+# (the daemon watches the Windows clipboard). `clipd yank` and the history need neither.
 
 # shellcheck disable=SC2034 # STEP_* are read by ./deploy
 # shellcheck disable=SC2088 # "~/..." strings are display labels, not paths
@@ -22,7 +23,7 @@ step_run() {
   else
     ui_run "create ~/.config/clipd/config.toml" "$SHELL_ROOT/scripts/clipd" config || rc=1
   fi
-  if is_wsl || ((!GUI)); then
+  if ! is_wsl && ((!GUI)); then
     ui_skipped "$unit" "no graphical session"
     return "$rc"
   fi
@@ -44,6 +45,13 @@ step_run() {
     ui_present "$unit" "enabled"
   else
     ui_run "enable $unit" systemctl --user enable "$unit" || rc=1
+  fi
+  if is_wsl; then
+    if [[ -L ${dest%/*}/default.target.wants/$unit ]]; then
+      ui_present "$unit" "starts with default.target"
+    else
+      ui_run "start $unit with default.target" systemctl --user add-wants default.target "$unit" || rc=1
+    fi
   fi
   user_unit_refresh "$unit" "$linked" || rc=1
   return "$rc"

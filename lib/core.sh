@@ -545,10 +545,10 @@ user_unit_stale() {
 # user_unit_refresh UNIT [CHANGED]: with the X session up, start user UNIT when it
 # is not running, restart it when user_unit_stale gives a reason (reloading systemd
 # first for a changed unit file), else report it running. Nothing outside an X
-# session: the units start with xsession.target.
+# session, where the units start with xsession.target, except under WSL, which has none.
 user_unit_refresh() {
   local unit=$1 changed=${2:-0} why
-  systemctl --user is-active -q xsession.target 2>/dev/null || return 0
+  is_wsl || systemctl --user is-active -q xsession.target 2>/dev/null || return 0
   if ! systemctl --user is-active -q "$unit" 2>/dev/null; then
     ui_run "start $unit" systemctl --user start "$unit"
     return

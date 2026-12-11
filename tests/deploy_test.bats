@@ -1434,6 +1434,51 @@ EOS
   [ "$(grep -cP "\ttheme\t'Current'\t|\tgtk-theme\t'Current'\t" "$DEPLOY_ROOT/manifest/gsettings.tsv")" -eq 2 ]
 }
 
+# The clipd step with a stub systemctl (its calls in systemctl.log; unit states as files)
+_clipd_step() { # WSL GUI
+  mkdir -p "$TMP_HOME/bin"
+  cat >"$TMP_HOME/bin/systemctl" <<S
+#!/bin/sh
+echo "\$*" >>"$TMP_HOME/systemctl.log"
+for u; do :; done
+case "\$*" in
+  *is-active*) [ -e "$TMP_HOME/active-\$u" ] ;;
+  *is-enabled*) [ -e "$TMP_HOME/enabled-\$u" ] ;;
+  *" enable "*) touch "$TMP_HOME/enabled-\$u" ;;
+  *" start "*) touch "$TMP_HOME/active-\$u" ;;
+  *add-wants*) mkdir -p "$TMP_HOME/.config/systemd/user/\$3.wants" && ln -s x "$TMP_HOME/.config/systemd/user/\$3.wants/\$u" ;;
+esac
+S
+  chmod +x "$TMP_HOME/bin/systemctl"
+  mkdir -p "$TMP_HOME/.config/clipd" && touch "$TMP_HOME/.config/clipd/config.toml"
+  run _lib "GUI=$2; SHELL_WSL=$1; DEPLOY_WSL=$1; export XDG_CONFIG_HOME='$TMP_HOME/.config' PATH='$TMP_HOME/bin':\$PATH; . '$DEPLOY_ROOT/steps/76-clipd.sh' && step_run"
+}
+
+@test "clipd step: skipped without a graphical session" {
+  _clipd_step 0 0
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ "no graphical session" ]]
+  [ ! -e "$TMP_HOME/.config/systemd/user/clipd.service" ]
+}
+
+@test "clipd step: under WSL the daemon starts with default.target, and now" {
+  _clipd_step 1 0
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  grep -qx -- '--user add-wants default.target clipd.service' "$TMP_HOME/systemctl.log"
+  grep -qx -- '--user start clipd.service' "$TMP_HOME/systemctl.log"
+  : >"$TMP_HOME/systemctl.log"
+  _clipd_step 1 0
+  [ "$status" -eq 0 ]
+  ! grep -qE 'add-wants|--user start' "$TMP_HOME/systemctl.log"
+}
+
+@test "clipd step: in an X session nothing is added to default.target" {
+  _clipd_step 0 1
+  [ "$status" -eq 0 ]
+  [ -L "$TMP_HOME/.config/systemd/user/clipd.service" ]
+  ! grep -q add-wants "$TMP_HOME/systemctl.log"
+}
+
 @test "kdeconnect step: skipped without a graphical session" {
   run _lib "GUI=0; SHELL_WSL=0; DEPLOY_WSL=0; . '$DEPLOY_ROOT/steps/76-kdeconnect.sh' && step_run"
   [ "$status" -eq 0 ]

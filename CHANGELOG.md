@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-11
+
+### Added
+
+- WSL: the clipd daemon is set up there too, started with `default.target`.
+
 ## [0.16.0] - 2026-12-11
 
 ### Changed
