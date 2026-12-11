@@ -12,6 +12,7 @@ SHELL_ROOT="${SHELL_ROOT:-$HOME/.shell}"
   grep -qE '^  echo "[0-9a-f]{64}  pts.tar.gz" \| sha256sum -c -$' "$f"
   grep -q "exec %s/phoronix-test-suite" "$f"
   ! grep -q 'ln -s' "$f"
+  grep -q 'libelf-dev' "$f"
   run "$PROVISION_ROOT/bin/recipe" show phoronix-test-suite
   [ "$status" -eq 0 ]
   [[ $output == *"method recipe"* ]]

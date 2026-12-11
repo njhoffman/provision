@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-11
+
+### Fixed
+
+- The `phoronix-test-suite` recipe installs libelf-dev: without it hardware-bench's kernel build fails.
+
 ## [0.15.2] - 2026-12-10
 
 ### Added

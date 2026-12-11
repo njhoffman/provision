@@ -13,7 +13,8 @@
 
 install() {
   local ver=10.8.4 dir=~/.local/share/phoronix-test-suite
-  sudo apt-get install -y php-cli php-xml php-zip php-gd php-sqlite3
+  sudo apt-get install -y php-cli php-xml php-zip php-gd php-sqlite3 \
+    libelf-dev # for the kernel build, whose own list of packages lacks it
   RECIPE_TMP=${RECIPE_TMP:-$(mktemp -d)}
   cd "$RECIPE_TMP" || return
   curl -fL -o pts.tar.gz "https://github.com/phoronix-test-suite/phoronix-test-suite/releases/download/v$ver/phoronix-test-suite-$ver.tar.gz"
