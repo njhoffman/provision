@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-11
+
+### Changed
+- The earlyoom step masks systemd-oomd, so that only one program kills processes when memory runs out.
+
 ## [0.19.0] - 2026-12-11
 
 ### Added

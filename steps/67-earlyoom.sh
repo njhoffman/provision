@@ -60,5 +60,19 @@ step_run() {
   else
     ui_run "enable earlyoom.service" as_root systemctl enable --now earlyoom.service || rc=1
   fi
+  ((rc)) || _earlyoom_mask_oomd || rc=1
   return "$rc"
+}
+
+# One OOM killer: systemd-oomd kills a whole cgroup, here a terminal with every program
+# in it or a tmux server, and spares nothing; earlyoom kills one process and avoids the
+# session. Masked only once earlyoom runs.
+_earlyoom_mask_oomd() {
+  systemctl is-enabled -q systemd-oomd.service 2>/dev/null ||
+    systemctl is-active -q systemd-oomd.service 2>/dev/null || return 0
+  if ((DRY_RUN)); then
+    ui_planned "systemd-oomd" "mask (earlyoom does its job)"
+    return 0
+  fi
+  ui_run "mask systemd-oomd" as_root systemctl mask --now systemd-oomd.service systemd-oomd.socket
 }

@@ -2505,6 +2505,8 @@ case "\$*" in
   "is-enabled -q earlyoom.service") [ -e "$TMP_HOME/st/enabled" ] ;;
   "is-active -q earlyoom.service") [ -e "$TMP_HOME/st/enabled" ] ;;
   "enable --now earlyoom.service") touch "$TMP_HOME/st/enabled" ;;
+  "is-enabled -q systemd-oomd.service" | "is-active -q systemd-oomd.service") [ -e "$TMP_HOME/st/oomd" ] ;;
+  "mask --now systemd-oomd.service systemd-oomd.socket") rm "$TMP_HOME/st/oomd" ;;
 esac
 SH
   printf '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n' >"$TMP_HOME/bin/sudo"
@@ -2527,6 +2529,21 @@ SH
   [ "$status" -eq 0 ]
   [[ $output == *'enabled, running'* ]]
   ! grep -qE 'restart|enable --now' "$TMP_HOME/systemctl.log"
+}
+
+@test "earlyoom step: masks systemd-oomd once, only after earlyoom runs" {
+  mkdir -p "$TMP_HOME/st" && : >"$TMP_HOME/st/oomd"
+  DRY_RUN=1 run _earlyoom_step
+  [[ $output == *systemd-oomd*mask* ]]
+  [ -e "$TMP_HOME/st/oomd" ]
+  run _earlyoom_step
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMP_HOME/st/oomd" ]
+  grep -nE 'enable --now|mask --now' "$TMP_HOME/systemctl.log" | tail -2 | tr '\n' ' ' | grep -q 'enable.*mask'
+  : >"$TMP_HOME/systemctl.log"
+  run _earlyoom_step
+  [ "$status" -eq 0 ]
+  ! grep -q mask "$TMP_HOME/systemctl.log"
 }
 
 @test "earlyoom step: installs the package when it is missing, then configures it" {
