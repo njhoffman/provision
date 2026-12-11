@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-11
+
+### Fixed
+
+- The tests no longer stop the user's gpg-agent: the migrate tests ran the real `gpgconf --kill`, and a few in a row
+  left gpg-agent's systemd units failed.
+
 ## [0.15.3] - 2026-12-11
 
 ### Fixed

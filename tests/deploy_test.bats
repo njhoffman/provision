@@ -1077,7 +1077,14 @@ _migrate() {
       exit \$rc"
 }
 
+# gpgconf is a stub: gpg-agent's socket does not depend on a sandboxed HOME, so
+# the real one would stop the user's agent, and a few times in a row leave its
+# systemd unit failed (start limit).
 _migrate_fixture() {
+  mkdir -p "$TMP_HOME/stubs"
+  printf '#!/bin/sh\necho "$*" >>"%s/gpgconf.log"\n' "$TMP_HOME" >"$TMP_HOME/stubs/gpgconf"
+  chmod +x "$TMP_HOME/stubs/gpgconf"
+  export PATH="$TMP_HOME/stubs:$PATH"
   mkdir -p "$TMP_HOME/old/.gnupg" "$TMP_HOME/old/Music/a" "$TMP_HOME/old/.config/gh"
   echo key >"$TMP_HOME/old/.gnupg/k"
   echo song >"$TMP_HOME/old/Music/a/s.mp3"
@@ -1159,6 +1166,7 @@ EOL
   [ "$(cat "$TMP_HOME/Music/a/s.mp3")" = song ]
   [ "$(stat -c %a "$TMP_HOME/.gnupg")" = 700 ]
   [ "$(stat -c %a "$TMP_HOME/.secrets")" = 600 ]
+  [ "$(cat "$TMP_HOME/gpgconf.log")" = "--kill gpg-agent" ]
   [[ "${lines[-1]}" == "changed=4 present=0 skipped=3 failed=0 planned=0" ]]
 }
 
@@ -1213,6 +1221,7 @@ EOS
   DRY_RUN=1 run _migrate
   [ "$status" -eq 0 ]
   [ ! -e "$TMP_HOME/.gnupg" ]
+  [ ! -e "$TMP_HOME/gpgconf.log" ]
   [[ "${lines[-1]}" == "changed=0 present=0 skipped=3 failed=0 planned=4" ]]
 }
 
