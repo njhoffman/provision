@@ -10,6 +10,8 @@
 #   recipe edit NAME                              open (or create) NAME.sh
 #   recipe tags                                   tag counts
 #   recipe check [NAME...] [--all] [--json]       do the sources still exist? (read-only)
+#   recipe broken                                 installed programs missing a library
+#                                                 (after a release upgrade); exit 1 if any
 #
 # catalog.tsv rows: name method source tags description (tab separated, - for
 # empty). name is the command the program provides; it doubles as the
@@ -91,6 +93,29 @@ cmd_search() {
     [[ ${hay,,} == *"$term"* ]] || continue
     printf '%s%-22s%s %s%-8s%s %s\n' "$C_B" "$name" "$C_0" "$C_C" "$method" "$C_0" "${desc/#-/}"
   done < <(rows | sort -t$'\t' -k1,1)
+}
+
+# Programs in the directories source builds go to that the dynamic linker cannot
+# start: a library, or a version of one, is gone. RECIPE_BIN_DIRS (colon separated)
+# replaces the directories.
+cmd_broken() {
+  local dirs dir f magic why n=0 fix
+  IFS=: read -ra dirs <<<"${RECIPE_BIN_DIRS:-$HOME/.local/bin:$HOME/.cargo/bin:$HOME/go/bin:/usr/local/bin}"
+  for dir in "${dirs[@]}"; do
+    for f in "$dir"/*; do
+      [[ -f $f && -x $f && -r $f ]] || continue
+      magic=''
+      LC_ALL=C IFS= read -r -n 4 magic <"$f" 2>/dev/null || true
+      [[ $magic == $'\x7fELF' ]] || continue
+      why=$(ldd "$f" 2>&1 | grep -m 1 'not found') || continue
+      n=$((n + 1))
+      why=${why#"$f: "}
+      fix=''
+      if rows | cut -f1 | grep -qxF -- "${f##*/}"; then fix="  (recipe install ${f##*/} -f)"; fi
+      printf '%s: %s%s\n' "$f" "$(tr -s '[:space:]' ' ' <<<"$why" | sed 's/^ //; s/ $//')" "$fix"
+    done
+  done
+  ((n == 0))
 }
 
 cmd_tags() {
@@ -280,8 +305,9 @@ main() {
     pick | p) cmd_pick ;;
     edit | e) cmd_edit "$@" ;;
     tags) cmd_tags ;;
+    broken) cmd_broken ;;
     check | c) exec python3 "$PROVISION_ROOT/tools/recipe/check.py" "$@" ;;
-    -h | --help | help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h | --help | help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
     *)
       # bare tag: `recipe audio`
       if rows | awk -F'\t' -v t="$sub" 'index("," $4 ",", "," t ",") { f = 1 } END { exit !f }'; then cmd_list "$sub" "$@"

@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-11
+
+### Added
+
+- `recipe broken` lists installed programs that cannot start because a library is gone, as after a release upgrade;
+  deploy's verify step warns about them.
+
+### Fixed
+
+- The tmux, i3, picom and alacritty recipes rebuild a program that no longer runs, instead of calling it up to date.
+
 ## [0.17.0] - 2026-12-11
 
 ### Added

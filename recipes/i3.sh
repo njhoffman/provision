@@ -28,11 +28,12 @@ I3_PREFIX=${I3_PREFIX:-/usr/local}
 
 # i3_installed: the prefix's i3 version (git describe output, resolved by
 # upd_prepare), HEAD (the clone's checkout) when it prints none, "none" when
-# there is no i3 under the prefix (an apt /usr/bin/i3 does not count).
+# there is no i3 under the prefix (an apt /usr/bin/i3 does not count), empty (unknown, so it is rebuilt)
+# when it fails to run, as after a release upgrade took a library away.
 i3_installed() {
   local v
   [[ -x $I3_PREFIX/bin/i3 ]] || { echo none; return 0; }
-  v=$("$I3_PREFIX/bin/i3" --version 2>/dev/null) || v=''
+  v=$("$I3_PREFIX/bin/i3" --version 2>/dev/null) || return 0
   if [[ $v =~ ^i3\ version\ ([0-9][^ ]*) ]]; then
     echo "${BASH_REMATCH[1]}"
   else

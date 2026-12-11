@@ -26,11 +26,12 @@ PICOM_PREFIX=${PICOM_PREFIX:-/usr/local}
 
 # picom_installed: the commit the prefix's picom was built from, HEAD (the
 # clone's checkout) when its version names none, "none" when there is no
-# picom under the prefix (an apt /usr/bin/picom does not count).
+# picom under the prefix (an apt /usr/bin/picom does not count), empty (unknown, so it is rebuilt)
+# when it fails to run, as after a release upgrade took a library away.
 picom_installed() {
   local v
   [[ -x $PICOM_PREFIX/bin/picom ]] || { echo none; return 0; }
-  v=$("$PICOM_PREFIX/bin/picom" --version 2>/dev/null) || v=''
+  v=$("$PICOM_PREFIX/bin/picom" --version 2>/dev/null) || return 0
   if [[ $v =~ revision\ ([0-9a-f]{5,}) || $v =~ ^vgit-([0-9a-f]{5,}) ]]; then
     echo "${BASH_REMATCH[1]}"
   else

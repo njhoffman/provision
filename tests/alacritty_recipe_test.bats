@@ -131,6 +131,18 @@ _recipe() {
   [[ $output == *"-> alacritty 0.18.0-dev"* ]]
 }
 
+@test "update: an alacritty that does not run is rebuilt, current or not" {
+  _installed
+  _recipe y n
+  [ "$status" -eq 0 ]
+  printf '#!/bin/sh\nexit 127\n' >"$BIN"
+  : >"$CALLS"
+  _recipe y n
+  [ "$status" -eq 0 ]
+  [[ $output == *"does not run; rebuilding"* ]]
+  grep -q 'cargo install' "$CALLS"
+}
+
 @test "update: already current builds nothing and does not ask" {
   _installed
   _recipe y y

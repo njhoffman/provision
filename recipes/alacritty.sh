@@ -105,6 +105,10 @@ ala_prepare() {
   fi
   [[ -s $ALA_STAMP ]] && read -r _ recorded <"$ALA_STAMP"
   UPD_OLD=$(ala_installed_base)
+  if ! "$binary" --version >/dev/null 2>&1; then
+    ala_warn "the installed $binary does not run; rebuilding"
+    UPD_OLD='' recorded=''
+  fi
 
   if [[ $UPD_OLD == "$UPD_NEW" && $recorded == "$tip" ]]; then
     printf 'alacritty is already on %s (%s) with %s; nothing to build\n' \

@@ -450,6 +450,8 @@ _tmux_sandbox() {
   [[ $at == none ]] || git -C "$TMP/src" checkout -q --detach "$(git -C "$TMP/up" rev-parse "HEAD~$((3 - at))")"
   [[ $stamp == - ]] || git -C "$TMP/up" rev-parse "HEAD~$((3 - stamp))" >"$TMP/home/.local/share/tmux/build-commit"
   [[ $at == none ]] || { printf '#!/bin/sh\necho "tmux next-3.9"\n' >"$TMP/tbin/tmux"; chmod +x "$TMP/tbin/tmux"; }
+  [[ -z ${TMUX_STUB:-} ]] || cp "$TMUX_STUB" "$TMP/tbin/tmux"
+  chmod +x "$TMP/tbin/"* 2>/dev/null || true
   printf '#!/bin/sh\necho tpm >>"%s/calls"\n' "$TMP" >"$TMP/home/.config/tmux/plugins/tpm/bin/install_plugins"
   chmod +x "$TMP/home/.config/tmux/plugins/tpm/bin/install_plugins"
   printf '%s\n' "$answer" >"$TMP/tty"
@@ -479,6 +481,17 @@ _tmux_sandbox() {
   grep -qx 'make install' "$TMP/calls"
   [ "$(cat "$TMP/home/.local/share/tmux/build-commit")" = "$C3" ]
   ! grep -q tpm "$TMP/calls"
+}
+
+@test "tmux recipe: a tmux that does not run is rebuilt, though the record says it is current" {
+  _tmux_sandbox 3 3
+  [[ "$output" == *"already at master"* ]]
+  rm -rf "$TMP/up" "$TMP/src" "$TMP/home"
+  printf '#!/bin/sh\nexit 1\n' >"$TMP/tmux-broken"
+  TMUX_STUB="$TMP/tmux-broken" _tmux_sandbox 3 3 y
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"already at master"* ]]
+  grep -qx 'make install' "$TMP/calls"
 }
 
 @test "tmux recipe: without a record compares the clone's HEAD, not origin/HEAD" {
@@ -901,6 +914,9 @@ _picom_installed() {
   [ "$(_picom_installed 'v12 (git@github.com:yshui/picom revision dce4d9b)')" = dce4d9b ]
   [ "$(_picom_installed 'vgit-1926b')" = 1926b ]
   [ "$(_picom_installed 'v13')" = HEAD ]
+  # one that does not run: unknown, so it is rebuilt
+  printf '#!/bin/sh\nexit 127\n' >"$TMP/prefix/bin/picom"
+  [ -z "$(PICOM_PREFIX="$TMP/prefix" bash -c ". '$PROVISION_ROOT/recipes/picom.sh' && picom_installed")" ]
 }
 
 # i3_installed with I3_PREFIX in $TMP and a stub i3 printing $1.
@@ -915,6 +931,26 @@ _i3_installed() {
   [ "$(_i3_installed 'i3 version 4.24-20-g683c4f77 © 2009 Michael Stapelberg and contributors')" = 4.24-20-g683c4f77 ]
   [ "$(_i3_installed 'i3 version 4.25.1 © 2009 Michael Stapelberg and contributors')" = 4.25.1 ]
   [ "$(_i3_installed 'something else')" = HEAD ]
+  printf '#!/bin/sh\nexit 127\n' >"$TMP/prefix/bin/i3"
+  [ -z "$(I3_PREFIX="$TMP/prefix" bash -c ". '$PROVISION_ROOT/recipes/i3.sh' && i3_installed")" ]
+}
+
+@test "recipe broken: programs missing a library, with the recipe that rebuilds them" {
+  mkdir -p "$TMP/b1" "$TMP/b2" "$TMP/stub"
+  cp /bin/true "$TMP/b1/tmux"
+  cp /bin/true "$TMP/b1/fine"
+  cp /bin/true "$TMP/b2/strange"
+  printf '#!/bin/sh\n' >"$TMP/b2/script" && chmod +x "$TMP/b2/script"
+  printf '#!/bin/sh\ncase $1 in */fine) ;; */script) echo "not found" ;; *) printf "\\tlibgone.so.1 => not found\\n" ;; esac\n' >"$TMP/stub/ldd"
+  chmod +x "$TMP/stub/ldd"
+  PATH="$TMP/stub:$PATH" RECIPE_BIN_DIRS="$TMP/b1:$TMP/b2:$TMP/none" run "$PROVISION_ROOT/bin/recipe" broken
+  [ "$status" -eq 1 ]
+  [ "${#lines[@]}" -eq 2 ]
+  [ "${lines[0]}" = "$TMP/b1/tmux: libgone.so.1 => not found  (recipe install tmux -f)" ]
+  [ "${lines[1]}" = "$TMP/b2/strange: libgone.so.1 => not found" ]
+  RECIPE_BIN_DIRS="$TMP/b1" run "$PROVISION_ROOT/bin/recipe" broken
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 # glimmer_installed with GLIMMER_BIN in $TMP, a stub printing $1.

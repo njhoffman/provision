@@ -12,6 +12,7 @@ step_run() {
   fi
   local rc=0
   _verify_commands || rc=1
+  _verify_linked
   _verify_shell zsh || rc=1
   _verify_shell bash || rc=1
   _verify_noninteractive || rc=1
@@ -33,6 +34,18 @@ _verify_commands() {
   fi
   # shellcheck disable=SC2153 # TIER is set by deploy
   ui_present "commands" "every $TIER-tier command resolves"
+}
+
+# Programs a release upgrade broke by taking a library away. A warning, not a failure:
+# mending one takes a rebuild, or sudo to remove an old copy.
+_verify_linked() {
+  local broken
+  if broken=$("$DEPLOY_ROOT/bin/recipe" broken); then
+    ui_present "libraries" "every program finds its own"
+    return 0
+  fi
+  ui_warn "libraries" "$(grep -c . <<<"$broken") program(s) cannot start; rebuild or remove"
+  sed "s/^/      $C_DIM│ /; s/\$/$C_RESET/" <<<"$broken"
 }
 
 # A fresh login+interactive shell must start without errors. It runs under

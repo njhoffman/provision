@@ -27,9 +27,11 @@
 TMUX_STAMP=${TMUX_STAMP:-$HOME/.local/share/tmux/build-commit}
 
 # tmux_installed: the recorded build commit, else HEAD of the clone (resolved
-# by upd_prepare after the fetch), "none" when there is no tmux.
+# by upd_prepare after the fetch), "none" when there is no tmux, empty (unknown, so it is rebuilt)
+# when it fails to run, as after a release upgrade took a library away.
 tmux_installed() {
   command -v tmux >/dev/null 2>&1 || { echo none; return 0; }
+  command tmux -V >/dev/null 2>&1 || return 0
   if [[ -s $TMUX_STAMP ]]; then
     head -n1 "$TMUX_STAMP"
   else
