@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-10
+
+### Added
+
+- The `apps` step installs the `icon-theme-breeze` snap, the breeze-dark icons for snap apps; without it
+  snapd-desktop-integration keeps reporting that some required themes are missing.
+
 ## [0.15.0] - 2026-12-10
 
 ### Added
