@@ -146,6 +146,7 @@ sddm				full	apt	sddm			-	nowsl
 -				full	apt	qml6-module-qt5compat-graphicaleffects	-	nowsl
 -				full	apt	qml6-module-org-kde-plasma-plasma5support	-	nowsl
 -				full	apt	breeze-cursor-theme	-	nowsl
+-				full	apt	breeze-gtk-theme	-	nowsl
 -				full	apt	kf6-breeze-icon-theme	-	nowsl
 -				full	apt	fonts-noto-core	-	nowsl
 -				full	apt	gtk2-engines-murrine	-	nowsl

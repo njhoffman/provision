@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-10
+
+### Added
+
+- Package breeze-gtk-theme: without it `desktop-theme` cannot offer `breeze-dark`.
+
 ## [0.15.1] - 2026-12-10
 
 ### Added
