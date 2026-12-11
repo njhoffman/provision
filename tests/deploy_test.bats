@@ -2108,6 +2108,27 @@ JSON
   [[ $output == *"would link"* ]]
 }
 
+@test "zinit step: powerlevel10k moves to the pinned commit through theme-check; a failure only warns" {
+  local p="$TMP_HOME/.zinit/plugins/romkatv---powerlevel10k" c="$TMP_HOME/.shell/scripts/theme-check"
+  run _lib ". '$DEPLOY_ROOT/steps/50-zinit.sh' && _zinit_pin_p10k"
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  mkdir -p "$p" "${c%/*}"
+  git -C "$p" init -q
+  git -C "$p" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
+  git -C "$p" -c user.name=t -c user.email=t@t commit -q --allow-empty -m two
+  # a theme-check from before --install is left alone
+  printf '#!/bin/sh\ntouch "%s/ran"\n' "$TMP_HOME" >"$c" && chmod +x "$c"
+  run _lib ". '$DEPLOY_ROOT/steps/50-zinit.sh' && _zinit_pin_p10k"
+  [ ! -e "$TMP_HOME/ran" ]
+  printf '#!/bin/sh\n[ "$1" = --install ] && git -C "%s" checkout -q --detach HEAD~1\n' "$p" >"$c"
+  run _lib ". '$DEPLOY_ROOT/steps/50-zinit.sh' && _zinit_pin_p10k"
+  [[ $output == *powerlevel10k*"(pinned)"* ]]
+  printf '#!/bin/sh\n# --install\nexit 1\n' >"$c"
+  run _lib ". '$DEPLOY_ROOT/steps/50-zinit.sh' && _zinit_pin_p10k"
+  [ "$status" -eq 0 ]
+  [[ $output == *"theme check --install"* ]]
+}
+
 @test "zinit step: no _local---zinit plugin, no link" {
   mkdir -p "$TMP_HOME/.zinit/completions"
   run _lib ". '$DEPLOY_ROOT/steps/50-zinit.sh' && _zinit_completion_link"

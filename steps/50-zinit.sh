@@ -33,7 +33,23 @@ step_run() {
     ui_warn "zinit" "some downloads reported errors; see log"
   fi
   _zinit_completion_link
+  _zinit_pin_p10k
   return 0
+}
+
+# Powerlevel10k at the commit the shell's themes were reviewed against
+# (zsh/themes/p10k/upstream.json); zinit itself only pins a new clone.
+_zinit_pin_p10k() {
+  local dir="$HOME/.zinit/plugins/romkatv---powerlevel10k" check="$HOME/.shell/scripts/theme-check" before after
+  [[ -e $dir/.git && -x $check ]] || return 0
+  grep -q -- --install "$check" || return 0
+  before=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null)
+  if ! "$check" --install >>"$DEPLOY_LOG" 2>&1; then
+    ui_warn "powerlevel10k" "could not move to the pinned commit, or its check failed: theme check --install"
+    return 0
+  fi
+  after=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null)
+  [[ $before == "$after" ]] || ui_changed "powerlevel10k" "$before -> $after (pinned)"
 }
 
 # zinit links its own completion (completions/_zinit) only while it creates

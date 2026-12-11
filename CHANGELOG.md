@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-11
+
+### Added
+- The zinit step puts powerlevel10k at the commit the shell config pins (needs shell 0.218.0).
+
 ## [0.18.0] - 2026-12-11
 
 ### Added
