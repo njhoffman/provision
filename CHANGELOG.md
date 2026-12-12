@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-12
+
+### Added
+- `deploy --with repos` clones njhoffman/zsh-autosuggestions, the fork the shell config's zinit
+  now loads, into ghq for work on it.
+
 ## [0.21.0] - 2026-12-11
 
 ### Added
