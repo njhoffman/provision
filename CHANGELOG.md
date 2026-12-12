@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.3] - 2026-12-12
+
+### Fixed
+- `manifest/ignore.txt` declares `fzx`, which the shell's alt-i TODO picker (shell 0.240.0) probes
+  for: it comes from `deploy --with repos` (`post/repos.list`), not the manifest. The shell's
+  probe-contract test failed on it.
+
 ## [0.21.2] - 2026-12-12
 
 ### Added
