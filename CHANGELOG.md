@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-12
+
+### Added
+- `recipe install rspec` (tag `ruby-dev`): RSpec as a user gem, which the shell's test-progress
+  tests run its rspec formatter against (skipped without it).
+
 ## [0.21.1] - 2026-12-12
 
 ### Added
