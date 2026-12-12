@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-11
+
+### Added
+- The claude step also merges the shell config's `claude/settings.base.json` into `~/.claude/settings.json` (its values win key by key; permission rules added on the host stay), links `claude/keybindings.json`, and adds the plugin marketplaces those settings declare and installs the plugins they enable, so every host has the same Claude Code setup.
+- `just claude-save` writes this host's Claude Code settings, all but the hooks, back to `claude/settings.base.json`.
+
 ## [0.20.0] - 2026-12-11
 
 ### Changed

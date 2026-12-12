@@ -2052,6 +2052,67 @@ JSON
   [[ "$output" == *"hooks up to date"* ]]
 }
 
+@test "claude step: base settings win key by key, hooks and permission rules added here stay, idempotent" {
+  local d="$BATS_TEST_TMPDIR/cs" root="$BATS_TEST_TMPDIR/shellroot"
+  mkdir -p "$d" "$root/claude"
+  cp "$SHELL_ROOT/claude/settings.hooks.json" "$root/claude/"
+  printf '%s\n' '{"editorMode":"vim","statusLine":{"type":"command","command":"new"},"permissions":{"allow":["A","B"],"defaultMode":"auto"},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"ignored"}]}]}}' >"$root/claude/settings.base.json"
+  printf '%s\n' '{"editorMode":"normal","theme":"dark","statusLine":{"type":"command","command":"old","padding":0},"permissions":{"allow":["C","A"]},"hooks":{"Notification":[{"hooks":[{"type":"command","command":"mine"}]}]}}' >"$d/settings.json"
+  run _lib "SHELL_ROOT='$root' CLAUDE_CONFIG_DIR='$d'; . '$DEPLOY_ROOT/steps/75-claude.sh' && claude_install_hooks && claude_install_hooks"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [[ "$output" == *"settings and hooks merged"* ]]
+  [[ "$output" == *"settings and hooks up to date"* ]]
+  run jq -c '[.editorMode, .theme, .statusLine, .permissions]' "$d/settings.json"
+  [ "$output" = '["vim","dark",{"type":"command","command":"new","padding":0},{"allow":["A","B","C"],"defaultMode":"auto"}]' ]
+  # the base file's hooks are not merged; this host's own hook stays
+  [ "$(jq '[.hooks[][].hooks[].command] | map(select(. == "ignored")) | length' "$d/settings.json")" = 0 ]
+  [ "$(jq '[.hooks[][].hooks[].command] | map(select(. == "mine")) | length' "$d/settings.json")" = 1 ]
+}
+
+@test "claude step: without a base file only the hooks merge; claude_save_base writes the settings without hooks" {
+  local d="$BATS_TEST_TMPDIR/cs" root="$BATS_TEST_TMPDIR/shellroot"
+  mkdir -p "$d" "$root/claude"
+  cp "$SHELL_ROOT/claude/settings.hooks.json" "$root/claude/"
+  printf '%s\n' '{"editorMode":"normal","hooks":{}}' >"$d/settings.json"
+  run _lib "SHELL_ROOT='$root' CLAUDE_CONFIG_DIR='$d'; . '$DEPLOY_ROOT/steps/75-claude.sh' && claude_install_hooks"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"hooks merged"* && "$output" != *"settings and hooks"* ]]
+  [ "$(jq -r .editorMode "$d/settings.json")" = normal ]
+  run _lib ". '$DEPLOY_ROOT/steps/75-claude.sh' && claude_save_base '$d/settings.json' '$root/claude/settings.base.json'"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c . "$root/claude/settings.base.json")" = '{"editorMode":"normal"}' ]
+}
+
+@test "claude step: keybindings link only when the shell config has the file" {
+  local root="$BATS_TEST_TMPDIR/shellroot"
+  mkdir -p "$root/claude" "$TMP_HOME/.claude"
+  run _lib "SHELL_ROOT='$root' CLAUDE_CONFIG_DIR='$TMP_HOME/.claude'; . '$DEPLOY_ROOT/steps/75-claude.sh' && claude_link_keybindings"
+  [ "$status" -eq 0 ]
+  [ ! -e "$TMP_HOME/.claude/keybindings.json" ]
+  echo '{}' >"$root/claude/keybindings.json"
+  echo old >"$TMP_HOME/.claude/keybindings.json"
+  run _lib "SHELL_ROOT='$root' CLAUDE_CONFIG_DIR='$TMP_HOME/.claude'; . '$DEPLOY_ROOT/steps/75-claude.sh' && claude_link_keybindings && claude_link_keybindings"
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$TMP_HOME/.claude/keybindings.json")" = "$root/claude/keybindings.json" ]
+  [ "$(cat "$TMP_HOME/.shell-backup/test/.claude/keybindings.json")" = old ]
+  [[ "$output" == *"linked to claude/keybindings.json"* ]]
+}
+
+@test "claude step: adds missing marketplaces and installs the plugins enabled from them" {
+  local d="$TMP_HOME/.claude"
+  mkdir -p "$d/plugins" "$TMP_HOME/mods"
+  _stub claude
+  printf '%s\n' '{"extraKnownMarketplaces":{"have":{"source":{"source":"github","repo":"me/have"}},"mods":{"source":{"source":"directory","path":"'"$TMP_HOME"'/mods"}},"gone":{"source":{"source":"directory","path":"'"$TMP_HOME"'/gone"}}},"enabledPlugins":{"a@have":true,"b@have":true,"c@mods":true,"off@have":false,"x@claude-plugins-official":true,"g@gone":true}}' >"$d/settings.json"
+  echo '{"have":{}}' >"$d/plugins/known_marketplaces.json"
+  echo '{"plugins":{"a@have":[{}]}}' >"$d/plugins/installed_plugins.json"
+  run _lib "export PATH='$TMP_HOME/bin':\$PATH CLAUDE_CONFIG_DIR='$d'; . '$DEPLOY_ROOT/steps/75-claude.sh' && claude_install_plugins"
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  run cat "$TMP_HOME/calls"
+  [ "${lines[0]}" = "claude plugin marketplace add $TMP_HOME/mods" ]
+  [ "${lines[1]}" = "claude plugin install b@have" ]
+  [ "${#lines[@]}" = 2 ]
+}
+
 @test "claude step: ~/.claude/CLAUDE.md becomes a link to claude/CLAUDE.global.md (old file backed up)" {
   mkdir -p "$TMP_HOME/.claude"
   echo old >"$TMP_HOME/.claude/CLAUDE.md"

@@ -24,6 +24,15 @@ test-docker *args:
 test-setup:
     tests/setup.sh
 
+# Write this host's Claude Code settings (all but the hooks) to the shell config's claude/settings.base.json
+claude-save:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    . steps/75-claude.sh
+    root=${SHELL_ROOT:-$HOME/.shell}
+    claude_save_base "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" "$root/claude/settings.base.json"
+    git -C "$root" diff --stat -- claude/settings.base.json
+
 # Show what deploy would change on this host
 plan *args:
     ./deploy --dry-run {{ args }}
