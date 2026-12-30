@@ -34,6 +34,9 @@ SDDM_STATE=${SDDM_STATE:-/var/lib/sddm/state.conf}
 SDDM_I3_SESSION=${SDDM_I3_SESSION:-/usr/share/xsessions/i3.desktop}
 SDDM_BACKUP=/var/backups/sddm-pre-shell
 DISPLAYD_GREETER=/usr/local/libexec/displayd-greeter
+# The login screen's monitor, per host: $SHELL_ROOT/provision/greeter/HOST.conf
+# (`primary = DP-0`) as the file displayd-greeter reads.
+DISPLAYD_GREETER_CONF=${DISPLAYD_GREETER_CONF:-/etc/displayd/greeter.conf}
 DISPLAYD_REPO=${DISPLAYD_REPO:-$HOME/git/displayd}
 DISPLAYD_URL=https://github.com/njhoffman/displayd
 DISPLAYD_BIN=${XDG_BIN_HOME:-$HOME/.local/bin}/displayd
@@ -155,6 +158,15 @@ display_sddm_session() {
   ui_run "$SDDM_STATE: preselect i3" _display_session
 }
 
+# This host's greeter.conf; a host without one keeps what it has.
+display_greeter_conf() {
+  local host src
+  host=$(uname -n)
+  src=$SHELL_ROOT/provision/greeter/${host%%.*}.conf
+  [[ -f $src ]] || return 0
+  display_install "$src" "$DISPLAYD_GREETER_CONF" 0644
+}
+
 display_configure_sddm() {
   if [[ ! -x /usr/bin/sddm ]]; then
     ui_skipped "SDDM" "sddm not installed (packages step)"
@@ -162,6 +174,7 @@ display_configure_sddm() {
   fi
   local rc=0
   display_install "$DISPLAYD_REPO/sddm/displayd-greeter" "$DISPLAYD_GREETER" 0755 || rc=1
+  display_greeter_conf || rc=1
   display_install_theme || rc=1
   display_install "$SDDM_SRC/face.icon" "/usr/share/sddm/faces/$USER.face.icon" 0644 || rc=1
   # Point SDDM at the greeter script only once it is in place.

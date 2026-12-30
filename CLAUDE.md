@@ -14,7 +14,7 @@ two repos are separate but tightly coupled:
 - `SHELL_ROOT` is the shell configuration (default `~/.shell`; preflight
   refuses any other location because the config hardcodes it).
 - The rc templates are the shell repo's (`$SHELL_ROOT/rc/`), and host-private
-  data (`migrate.list`, the NAS share) lives in `$SHELL_ROOT/provision/`,
+  data (`migrate.list`, the NAS share, `greeter/HOST.conf`) lives in `$SHELL_ROOT/provision/`,
   never in this repo.
 
 ## Commands

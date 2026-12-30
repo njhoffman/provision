@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-30
+
+### Added
+- The `display` step installs `~/.shell/provision/greeter/HOST.conf`, when this host has one, as
+  `/etc/displayd/greeter.conf`: the login screen's primary monitor (`primary = DP-0`, displayd 0.8.0). Hosts without
+  one are unchanged.
+
 ## [0.24.0] - 2026-12-30
 
 ### Added

@@ -2406,6 +2406,22 @@ _display() { # run 78-display.sh functions with a fake greeter and themes dir
   grep -qx 'Current=' "$TMP_HOME/out"
 }
 
+@test "display: this host's greeter.conf is installed, and a host without one is left alone" {
+  local conf="$TMP_HOME/etc/greeter.conf" src="$TMP_HOME/shell/provision/greeter"
+  local pre="SHELL_ROOT='$TMP_HOME/shell' DISPLAYD_GREETER_CONF='$conf'; as_root() { while [ \$# -gt 0 ]; do case \$1 in -o|-g) shift 2;; *) a+=(\"\$1\"); shift;; esac; done; \"\${a[@]}\"; }"
+  mkdir -p "$src"
+  printf 'primary = X\n' >"$src/some-other-host.conf"
+  run _display "$pre; display_greeter_conf"
+  [ "$status" -eq 0 ]
+  [ ! -e "$conf" ]
+  printf 'primary = DP-0\n' >"$src/$(uname -n | cut -d. -f1).conf"
+  DRY_RUN=1 run _display "$pre; display_greeter_conf"
+  [ ! -e "$conf" ]
+  run _display "$pre; display_greeter_conf"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$conf")" = "primary = DP-0" ]
+}
+
 # --- preflight: pending upgrades ---------------------------------------------
 
 # __preflight_upgrades with a stub apt-get that simulates N upgrades.
