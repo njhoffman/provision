@@ -2756,6 +2756,90 @@ SH
   [ ! -e "$TMP_HOME/cmd.log" ] || ! grep -q apt-get "$TMP_HOME/cmd.log"
 }
 
+# tailscale step with stubs like the sunshine step's; tailscaled is enabled and
+# running once $TMP_HOME/st/up exists, logged in once $TMP_HOME/st/login does.
+_tailscale_step() {
+  mkdir -p "$TMP_HOME/bin" "$TMP_HOME/st" "$TMP_HOME/pkg" "$TMP_HOME/systemd"
+  [ -e "$TMP_HOME/os-release" ] || printf 'ID=ubuntu\nVERSION_CODENAME=resolute\n' >"$TMP_HOME/os-release"
+  cat >"$TMP_HOME/bin/curl" <<SH
+#!/bin/sh
+echo "curl \$*" >>"$TMP_HOME/cmd.log"
+while [ \$# -gt 0 ]; do [ "\$1" = -o ] && { echo KEY >"\$2"; exit 0; }; shift; done
+SH
+  printf '#!/bin/sh\ncat\n' >"$TMP_HOME/bin/gpg"
+  printf '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n' >"$TMP_HOME/bin/sudo"
+  printf '#!/bin/sh\nfor p; do :; done\n[ -e "%s/pkg/$p" ] && printf installed\n' "$TMP_HOME" >"$TMP_HOME/bin/dpkg-query"
+  printf '#!/bin/sh\n[ -e "%s/nocandidate" ] || echo "  Candidate: 1.0"\n' "$TMP_HOME" >"$TMP_HOME/bin/apt-cache"
+  printf '#!/bin/sh\n[ -e "%s/st/login" ]\n' "$TMP_HOME" >"$TMP_HOME/bin/tailscale"
+  cat >"$TMP_HOME/bin/apt-get" <<SH
+#!/bin/sh
+echo "apt-get \$*" >>"$TMP_HOME/cmd.log"
+for p; do :; done
+case "\$*" in *install*) touch "$TMP_HOME/pkg/\$p" ;; esac
+SH
+  cat >"$TMP_HOME/bin/systemctl" <<SH
+#!/bin/sh
+echo "systemctl \$*" >>"$TMP_HOME/cmd.log"
+case "\$*" in
+  "is-enabled -q "* | "is-active -q "*) [ -e "$TMP_HOME/st/up" ] ;;
+  "enable --now tailscaled.service") touch "$TMP_HOME/st/up" ;;
+esac
+SH
+  chmod +x "$TMP_HOME/bin/"*
+  _lib "DEPLOY_WSL=0; SHELL_WSL=0; TAILSCALE_OS_RELEASE='$TMP_HOME/os-release'; SYSTEMD_RUN_DIR='$TMP_HOME/systemd'
+    export APT_KEYRINGS_DIR='$TMP_HOME/keyrings' APT_SOURCES_DIR='$TMP_HOME/sources' PATH='$TMP_HOME/bin':\$PATH
+    . '$DEPLOY_ROOT/steps/68-tailscale.sh' && step_run; rc=\$?; printf 'NOTE %s\n' \"\${SUM_NOTES[@]}\"; exit \$rc"
+}
+
+@test "tailscale step: adds the repo, installs, enables tailscaled and says to log in; a second run changes nothing" {
+  run _tailscale_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [[ $output == *'NOTE Tailscale is not connected'* ]]
+  [ "$(cat "$TMP_HOME/sources/tailscale.list")" = "deb [signed-by=$TMP_HOME/keyrings/tailscale.gpg] https://pkgs.tailscale.com/stable/ubuntu resolute main" ]
+  grep -q 'curl .*pkgs.tailscale.com/stable/ubuntu/resolute.asc' "$TMP_HOME/cmd.log"
+  grep -q 'apt-get install -y --no-install-recommends tailscale$' "$TMP_HOME/cmd.log"
+  grep -q 'systemctl enable --now tailscaled.service' "$TMP_HOME/cmd.log"
+  : >"$TMP_HOME/cmd.log"
+  touch "$TMP_HOME/st/login"
+  run _tailscale_step
+  [ "$status" -eq 0 ]
+  [[ $output == *'enabled, running'* && $output != *'not connected'* ]]
+  ! grep -qE 'curl|apt-get|enable --now' "$TMP_HOME/cmd.log"
+}
+
+@test "tailscale step: rewrites the source install.sh wrote; debian uses its own repo path" {
+  printf 'ID=debian\nVERSION_CODENAME=trixie\n' >"$TMP_HOME/os-release"
+  mkdir -p "$TMP_HOME/sources"
+  echo 'deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/debian trixie main' \
+    >"$TMP_HOME/sources/tailscale.list"
+  run _tailscale_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [ "$(cat "$TMP_HOME/sources/tailscale.list")" = "deb [signed-by=$TMP_HOME/keyrings/tailscale.gpg] https://pkgs.tailscale.com/stable/debian trixie main" ]
+}
+
+@test "tailscale step: a dry run plans everything and changes nothing; an old go build is named" {
+  mkdir -p "$TMP_HOME/go/bin" && touch "$TMP_HOME/go/bin/tailscale"
+  DRY_RUN=1 HOME=$TMP_HOME run _tailscale_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [[ $output == *'go/bin/tailscale'* && $output == *'enable and start'* ]]
+  [ ! -e "$TMP_HOME/sources/tailscale.list" ]
+  ! grep -qE 'curl|apt-get|enable --now' "$TMP_HOME/cmd.log"
+}
+
+@test "tailscale step: no install candidate fails; skipped under WSL and on another distro" {
+  touch "$TMP_HOME/nocandidate"
+  run _tailscale_step
+  [ "$status" -ne 0 ]
+  [[ $output == *'no install candidate'* ]]
+  run _lib "DEPLOY_WSL=1; SHELL_WSL=1; . '$DEPLOY_ROOT/steps/68-tailscale.sh' && step_run"
+  [ "$status" -eq 0 ]
+  [[ $output == *'not under WSL'* ]]
+  printf 'ID=fedora\nVERSION_CODENAME=\n' >"$TMP_HOME/os-release"
+  run _tailscale_step
+  [ "$status" -eq 0 ]
+  [[ $output == *'no Tailscale repo'* ]]
+}
+
 # thumbnails step with stubs: bwrap that starts only once the profile is
 # "loaded" (apparmor_parser -r touches a marker), sudo that runs its command,
 # install that copies; the sysctl, profile and fail cache in $TMP_HOME.

@@ -128,6 +128,7 @@ Run in order; preflight, packages and rc stop the run when they fail.
 | `zinit` | Bootstraps zinit and clones every plugin now instead of in your first shell |
 | `login-shell` | `chsh` to zsh |
 | `sudoers` | env_keep drop-in so editor/terminal vars survive sudo (works with sudo-rs) |
+| `tailscale` | Adds Tailscale's apt repo, installs it and enables `tailscaled`; `sudo tailscale up` and any routes stay manual (full tier, not WSL, where it belongs on Windows; sudo) |
 | `fonts` | Nerd Fonts from [manifest/fonts.txt](manifest/fonts.txt) (full tier, GUI hosts; on WSL the fonts belong to Windows) |
 | `claude` | Links `claude/commands/` into `~/.claude/commands/` and merges the hooks into `~/.claude/settings.json`, leaving other settings alone |
 | `clipd` | Creates `~/.config/clipd/config.toml` from `share/clipd/config.example.toml`; on X hosts links, enables and starts the `clipd` user unit (full tier) |

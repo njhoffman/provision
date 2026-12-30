@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-30
+
+### Added
+- Deploy step `tailscale` (full tier, not WSL): Tailscale from its own apt repo, with `tailscaled` enabled. A source
+  written by Tailscale's `install.sh` is rewritten, not doubled. Logging in and routes stay manual.
+
+### Removed
+- `tailscale` from `manifest/toolsets/go.list`: that build is the client alone, and in `~/go/bin` it hides the
+  packaged one. The step names a leftover copy, and `bin/tools-snapshot` no longer lists it.
+
 ## [0.22.1] - 2026-12-30
 
 ### Fixed

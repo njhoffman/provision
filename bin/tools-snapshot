@@ -19,7 +19,7 @@
 #
 # Left out: whatever deploy already installs (a packages.tsv row naming the
 # command or the package), and the names in TOOLSETS_SNAPSHOT_SKIP (recipes and
-# project repos: alacritty, audit, glimmer, prettypath). A crate or uv tool installed from a local
+# project repos: alacritty, audit, glimmer, prettypath; tailscale has a deploy step). A crate or uv tool installed from a local
 # clone is listed with that clone's origin URL as its git SOURCE; one with no
 # remote is left out (noted on stderr). --dry-run prints the lists instead of
 # writing. A list whose package manager is missing here is left as it is.
@@ -40,7 +40,7 @@ while (($#)); do
   esac
   shift
 done
-skip=" ${TOOLSETS_SNAPSHOT_SKIP:-alacritty audit glimmer prettypath} "
+skip=" ${TOOLSETS_SNAPSHOT_SKIP:-alacritty audit glimmer prettypath tailscale} "
 
 # Commands and package sources deploy's manifest already covers. Its columns
 # are tab-separated with runs of tabs (whitespace IFS collapses them): cmds,
