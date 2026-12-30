@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-30
+
+### Fixed
+
+- `manifest/ignore.txt` no longer lists `fzx`: the shell's alt-i picker stopped probing for it (fzx's own repo
+  installs it), so the stale-entry test failed.
+
 ## [0.22.0] - 2026-12-30
 
 ### Added

@@ -83,7 +83,7 @@ enables its user unit on full-tier graphical hosts.
 
 ## Tests and manifest
 
-- [ ] **ignore.txt still lists fzx.** (p2) [test] (added 2026-12-30) `tests/deploy_test.bats`
+- [x] **ignore.txt still lists fzx.** (p2) [test] (added 2026-12-30) (done 2026-12-30 02:41) `tests/deploy_test.bats`
   test 25 fails: `manifest/ignore.txt` lists `fzx` (added in 0.21.3), but the shell
   config no longer probes for it, so the stale-entry check fails the suite. Remove the line,
   or restore the probe if the alt-i picker still needs it.

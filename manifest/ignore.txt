@@ -29,4 +29,3 @@ argc	optional argc-completions engine; installed separately
 clipd		this repo's scripts/clipd; zsh/key-bindings/clipboard.zsh works without it
 
 # --- own projects: installed by `deploy --with repos` (post/repos.list), not the manifest ---
-fzx		njhoffman/fzx `just install`; without it alt-i (zsh/key-bindings/todos.zsh) says it is missing
