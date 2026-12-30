@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-30
+
+### Added
+- Stash patch 0011: a Marker preview start (%) setting. A marker preview that the max duration cuts short starts
+  that far into the room its marker leaves (0 at the marker's start, 100 ending at its end), and the marker's
+  screenshot is taken there too. `~/.stash/scripts/marker-previews` regenerates the previews made with other
+  settings.
+
 ## [0.23.0] - 2026-12-30
 
 ### Added

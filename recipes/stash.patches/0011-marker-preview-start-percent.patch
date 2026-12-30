@@ -1,0 +1,283 @@
+Marker previews shorter than their marker can start partway into it.
+
+A new setting, Marker preview start (%) (marker_preview_start_percent, 0 to
+100, default 0), places a preview that the Max marker preview duration cuts
+short within its marker: 0 starts it at the marker's start (as before), 100
+ends it at the marker's end, 25 starts it a quarter of the way through the
+room left (marker length minus preview length). Markers no longer than the
+preview still show whole. The marker's screenshot is taken at the same
+point, so the card's still and its playing preview start on the same frame.
+Files keep their names (the marker's start second). Only newly generated
+previews follow a change: ~/.stash/scripts/marker-previews regenerates the
+ones made with other settings.
+Tested by pkg/scene/generate TestMarkerPreviewStart.
+---
+diff --git i/graphql/schema/types/config.graphql w/graphql/schema/types/config.graphql
+index c18e1b40d..e063d8970 100644
+--- i/graphql/schema/types/config.graphql
++++ w/graphql/schema/types/config.graphql
+@@ -115,6 +115,8 @@ input ConfigGeneralInput {
+   maxMarkerPreviewDuration: Int
+   "Duration (in seconds) for marker preview videos without an explicit end time. Must be positive."
+   defaultMarkerPreviewDuration: Int
++  "Where a marker preview shorter than its marker starts, 0-100: 0 at the marker's start, 100 ending at its end"
++  markerPreviewStartPercent: Int
+   "Duration of start of video to exclude when generating previews"
+   previewExcludeStart: String
+   "Duration of end of video to exclude when generating previews"
+@@ -263,6 +265,8 @@ type ConfigGeneralResult {
+   maxMarkerPreviewDuration: Int!
+   "Duration (in seconds) for marker preview videos without an explicit end time. Must be positive."
+   defaultMarkerPreviewDuration: Int!
++  "Where a marker preview shorter than its marker starts, 0-100: 0 at the marker's start, 100 ending at its end"
++  markerPreviewStartPercent: Int!
+   "Duration of start of video to exclude when generating previews"
+   previewExcludeStart: String!
+   "Duration of end of video to exclude when generating previews"
+diff --git i/internal/api/resolver_mutation_configure.go w/internal/api/resolver_mutation_configure.go
+index 35ba90882..2b90f0049 100644
+--- i/internal/api/resolver_mutation_configure.go
++++ w/internal/api/resolver_mutation_configure.go
+@@ -307,8 +307,12 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
+ 	if input.DefaultMarkerPreviewDuration != nil && *input.DefaultMarkerPreviewDuration <= 0 {
+ 		return makeConfigGeneralResult(), errors.New("defaultMarkerPreviewDuration must be a positive value")
+ 	}
++	if input.MarkerPreviewStartPercent != nil && (*input.MarkerPreviewStartPercent < 0 || *input.MarkerPreviewStartPercent > 100) {
++		return makeConfigGeneralResult(), errors.New("markerPreviewStartPercent must be from 0 to 100")
++	}
+ 	r.setConfigInt(config.MaxMarkerPreviewDuration, input.MaxMarkerPreviewDuration)
+ 	r.setConfigInt(config.DefaultMarkerPreviewDuration, input.DefaultMarkerPreviewDuration)
++	r.setConfigInt(config.MarkerPreviewStartPercent, input.MarkerPreviewStartPercent)
+ 	r.setConfigString(config.PreviewExcludeStart, input.PreviewExcludeStart)
+ 	r.setConfigString(config.PreviewExcludeEnd, input.PreviewExcludeEnd)
+ 	if input.PreviewPreset != nil {
+diff --git i/internal/api/resolver_query_configuration.go w/internal/api/resolver_query_configuration.go
+index ddb53689e..a74e01f21 100644
+--- i/internal/api/resolver_query_configuration.go
++++ w/internal/api/resolver_query_configuration.go
+@@ -107,6 +107,7 @@ func makeConfigGeneralResult() *ConfigGeneralResult {
+ 		PreviewSegmentDuration:        config.GetPreviewSegmentDuration(),
+ 		MaxMarkerPreviewDuration:      config.GetMaxMarkerPreviewDuration(),
+ 		DefaultMarkerPreviewDuration:  config.GetDefaultMarkerPreviewDuration(),
++		MarkerPreviewStartPercent:     config.GetMarkerPreviewStartPercent(),
+ 		PreviewExcludeStart:           config.GetPreviewExcludeStart(),
+ 		PreviewExcludeEnd:             config.GetPreviewExcludeEnd(),
+ 		PreviewPreset:                 config.GetPreviewPreset(),
+diff --git i/internal/manager/config/config.go w/internal/manager/config/config.go
+index f4c761540..302521732 100644
+--- i/internal/manager/config/config.go
++++ w/internal/manager/config/config.go
+@@ -136,6 +136,9 @@ const (
+ 	DefaultMarkerPreviewDuration        = "default_marker_preview_duration"
+ 	defaultMarkerPreviewDurationDefault = 20
+ 
++	MarkerPreviewStartPercent        = "marker_preview_start_percent"
++	markerPreviewStartPercentDefault = 0
++
+ 	WriteImageThumbnails        = "write_image_thumbnails"
+ 	writeImageThumbnailsDefault = true
+ 
+@@ -1178,6 +1181,13 @@ func (i *Config) GetDefaultMarkerPreviewDuration() int {
+ 	return i.getInt(DefaultMarkerPreviewDuration)
+ }
+ 
++// GetMarkerPreviewStartPercent returns where a marker preview shorter than its
++// marker starts: 0 at the marker's start, 100 so that it ends at the marker's
++// end. Values outside 0-100 are clamped.
++func (i *Config) GetMarkerPreviewStartPercent() int {
++	return min(max(i.getInt(MarkerPreviewStartPercent), 0), 100)
++}
++
+ func (i *Config) GetMaxTranscodeSize() models.StreamingResolutionEnum {
+ 	ret := i.getString(MaxTranscodeSize)
+ 
+@@ -2053,6 +2063,7 @@ func (i *Config) setDefaultValues() {
+ 	i.setDefault(PreviewAudio, previewAudioDefault)
+ 	i.setDefault(MaxMarkerPreviewDuration, maxMarkerPreviewDurationDefault)
+ 	i.setDefault(DefaultMarkerPreviewDuration, defaultMarkerPreviewDurationDefault)
++	i.setDefault(MarkerPreviewStartPercent, markerPreviewStartPercentDefault)
+ 	i.setDefault(SoundOnPreview, false)
+ 
+ 	i.setDefault(UseCustomSpriteInterval, UseCustomSpriteIntervalDefault)
+diff --git i/internal/manager/task_generate_markers.go w/internal/manager/task_generate_markers.go
+index fcca01ddd..701cdea1c 100644
+--- i/internal/manager/task_generate_markers.go
++++ w/internal/manager/task_generate_markers.go
+@@ -130,12 +130,16 @@ func (t *GenerateMarkersTask) generateMarker(videoFile *models.VideoFile, scene
+ 	}
+ 
+ 	g := t.generator
++	maxDuration := instance.Config.GetMaxMarkerPreviewDuration()
++	defaultDuration := instance.Config.GetDefaultMarkerPreviewDuration()
++	startPercent := instance.Config.GetMarkerPreviewStartPercent()
+ 
+ 	if t.VideoPreview {
+ 		if err := g.MarkerPreviewVideo(context.TODO(), videoFile.Path, sceneHash, seconds, sceneMarker.EndSeconds, generate.MarkerPreviewVideoOptions{
+ 			IncludeAudio:    instance.Config.GetPreviewAudio(),
+-			MaxDuration:     instance.Config.GetMaxMarkerPreviewDuration(),
+-			DefaultDuration: instance.Config.GetDefaultMarkerPreviewDuration(),
++			MaxDuration:     maxDuration,
++			DefaultDuration: defaultDuration,
++			StartPercent:    startPercent,
+ 			Codec:           t.Codec,
+ 			Preset:          instance.Config.GetPreviewPreset().String(),
+ 		}); err != nil {
+@@ -152,7 +156,7 @@ func (t *GenerateMarkersTask) generateMarker(videoFile *models.VideoFile, scene
+ 	}
+ 
+ 	if t.Screenshot {
+-		if err := g.SceneMarkerScreenshot(context.TODO(), videoFile.Path, sceneHash, seconds, videoFile.Width); err != nil {
++		if err := g.SceneMarkerScreenshot(context.TODO(), videoFile.Path, sceneHash, seconds, generate.MarkerPreviewStart(seconds, sceneMarker.EndSeconds, maxDuration, defaultDuration, startPercent), videoFile.Width); err != nil {
+ 			logger.Errorf("[generator] failed to generate marker screenshot for scene (%d) marker (%d) at %s: %v", scene.ID, sceneMarker.ID, formatSeconds(float64(sceneMarker.Seconds)), err)
+ 			logErrorOutput(err)
+ 		}
+diff --git i/pkg/scene/generate/marker_preview.go w/pkg/scene/generate/marker_preview.go
+index 1f5383659..4b03fb2fd 100644
+--- i/pkg/scene/generate/marker_preview.go
++++ w/pkg/scene/generate/marker_preview.go
+@@ -47,12 +47,30 @@ func markerPreviewDuration(seconds float64, endSeconds *float64, maxDuration int
+ 	return duration, duration > 0
+ }
+ 
++// MarkerPreviewStart returns the time a marker's preview (and its screenshot)
++// starts at. When the preview is shorter than the marker, startPercent places
++// it in the room left over: 0 starts it at the marker's start, 100 ends it at
++// the marker's end. Otherwise it starts at the marker's start.
++func MarkerPreviewStart(seconds float64, endSeconds *float64, maxDuration int, defaultDuration int, startPercent int) float64 {
++	if endSeconds == nil || startPercent <= 0 {
++		return seconds
++	}
++	duration, ok := markerPreviewDuration(seconds, endSeconds, maxDuration, defaultDuration)
++	room := *endSeconds - seconds - duration
++	if !ok || room <= 0 {
++		return seconds
++	}
++	return seconds + room*float64(min(startPercent, 100))/100
++}
++
+ // MarkerPreviewVideoOptions holds the settings for generating a marker preview video.
+ type MarkerPreviewVideoOptions struct {
+ 	IncludeAudio    bool
+ 	MaxDuration     int
+ 	DefaultDuration int
+-	Codec           models.GeneratedVideoCodec
++	// StartPercent places a preview shorter than its marker (MarkerPreviewStart).
++	StartPercent int
++	Codec        models.GeneratedVideoCodec
+ 	// Preset is the encoder preset (the Preview generation setting); empty keeps the codec's default.
+ 	Preset string
+ }
+@@ -75,7 +93,7 @@ func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash st
+ 	}
+ 
+ 	if err := g.generateFile(lockCtx, g.MarkerPaths, mp4Pattern, output, g.markerPreviewVideo(input, sceneMarkerOptions{
+-		Seconds:  seconds,
++		Seconds:  MarkerPreviewStart(seconds, endSeconds, options.MaxDuration, options.DefaultDuration, options.StartPercent),
+ 		Duration: duration,
+ 		Audio:    options.IncludeAudio,
+ 		Codec:    options.Codec,
+@@ -202,7 +220,9 @@ func (g Generator) sceneMarkerWebp(input string, options sceneMarkerOptions) gen
+ 	}
+ }
+ 
+-func (g Generator) SceneMarkerScreenshot(ctx context.Context, input string, hash string, seconds float64, width int) error {
++// SceneMarkerScreenshot makes the marker's still, named for the marker's start
++// (seconds), from the frame at "at" (the start of its preview).
++func (g Generator) SceneMarkerScreenshot(ctx context.Context, input string, hash string, seconds float64, at float64, width int) error {
+ 	lockCtx := g.LockManager.ReadLock(ctx, input)
+ 	defer lockCtx.Cancel()
+ 
+@@ -214,7 +234,7 @@ func (g Generator) SceneMarkerScreenshot(ctx context.Context, input string, hash
+ 	}
+ 
+ 	if err := g.generateFile(lockCtx, g.MarkerPaths, jpgPattern, output, g.sceneMarkerScreenshot(input, SceneMarkerScreenshotOptions{
+-		Seconds: seconds,
++		Seconds: at,
+ 		Width:   width,
+ 	})); err != nil {
+ 		return err
+diff --git i/pkg/scene/generate/marker_preview_test.go w/pkg/scene/generate/marker_preview_test.go
+index 1a3511b55..cc0a65220 100644
+--- i/pkg/scene/generate/marker_preview_test.go
++++ w/pkg/scene/generate/marker_preview_test.go
+@@ -172,3 +172,36 @@ func TestMarkerPreviewPresetConfigured(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func TestMarkerPreviewStart(t *testing.T) {
++	ptr := func(v float64) *float64 { return &v }
++
++	tests := []struct {
++		name         string
++		seconds      float64
++		endSeconds   *float64
++		maxDuration  int
++		startPercent int
++		want         float64
++	}{
++		{"0% starts at the marker", 100, ptr(160), 10, 0, 100},
++		{"25% of the room left", 100, ptr(160), 10, 25, 112.5},
++		{"100% ends at the marker's end", 100, ptr(160), 10, 100, 150},
++		{"over 100 is clamped", 100, ptr(160), 10, 150, 150},
++		{"negative starts at the marker", 100, ptr(160), 10, -5, 100},
++		{"no ceiling: the whole marker", 100, ptr(160), 0, 50, 100},
++		{"marker shorter than the length", 100, ptr(105), 10, 50, 100},
++		{"marker exactly the length", 100, ptr(110), 10, 50, 100},
++		{"no end time", 100, nil, 10, 50, 100},
++		{"end before start", 100, ptr(90), 10, 50, 100},
++	}
++
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			got := MarkerPreviewStart(tt.seconds, tt.endSeconds, tt.maxDuration, 20, tt.startPercent)
++			if got != tt.want {
++				t.Errorf("MarkerPreviewStart() = %v, want %v", got, tt.want)
++			}
++		})
++	}
++}
+diff --git i/ui/v2.5/graphql/data/config.graphql w/ui/v2.5/graphql/data/config.graphql
+index 6c20f097c..d3f927c0a 100644
+--- i/ui/v2.5/graphql/data/config.graphql
++++ w/ui/v2.5/graphql/data/config.graphql
+@@ -30,6 +30,7 @@ fragment ConfigGeneralData on ConfigGeneralResult {
+   availableVideoCodecs
+   maxMarkerPreviewDuration
+   defaultMarkerPreviewDuration
++  markerPreviewStartPercent
+   transcodeHardwareAcceleration
+   maxTranscodeSize
+   transcodeSkipCodecs
+diff --git i/ui/v2.5/src/components/Settings/SettingsSystemPanel.tsx w/ui/v2.5/src/components/Settings/SettingsSystemPanel.tsx
+index a1ed95652..9ec999e55 100644
+--- i/ui/v2.5/src/components/Settings/SettingsSystemPanel.tsx
++++ w/ui/v2.5/src/components/Settings/SettingsSystemPanel.tsx
+@@ -534,6 +534,14 @@ export const SettingsConfigurationPanel: React.FC = () => {
+           value={general.defaultMarkerPreviewDuration ?? 20}
+           onChange={(v) => saveGeneral({ defaultMarkerPreviewDuration: v })}
+         />
++
++        <NumberSetting
++          id="marker-preview-start-percent"
++          headingID="config.general.marker_preview_start_percent_head"
++          subHeadingID="config.general.marker_preview_start_percent_desc"
++          value={general.markerPreviewStartPercent ?? 0}
++          onChange={(v) => saveGeneral({ markerPreviewStartPercent: v })}
++        />
+       </SettingSection>
+ 
+       <SettingSection headingID="config.general.sprite_generation_head">
+diff --git i/ui/v2.5/src/locales/en-GB.json w/ui/v2.5/src/locales/en-GB.json
+index 53f2c88e3..4212efda5 100644
+--- i/ui/v2.5/src/locales/en-GB.json
++++ w/ui/v2.5/src/locales/en-GB.json
+@@ -427,6 +427,8 @@
+       "include_audio_desc": "Includes audio stream when generating previews.",
+       "include_audio_head": "Include audio",
+       "logging": "Logging",
++      "marker_preview_start_percent_desc": "Where a marker preview shorter than its marker starts, from 0 (at the marker's start) to 100 (ending at the marker's end). The marker's screenshot is taken there too.",
++      "marker_preview_start_percent_head": "Marker preview start (%)",
+       "max_marker_preview_duration_desc": "Maximum duration (seconds) for marker previews. 0 disables the limit.",
+       "max_marker_preview_duration_head": "Max marker preview duration",
+       "maximum_streaming_transcode_size_desc": "Maximum size for transcoded streams.",
