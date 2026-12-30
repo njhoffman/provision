@@ -1,0 +1,133 @@
+A list sorted by Random keeps its order until Reshuffle is pressed.
+
+Stash made a new random seed whenever a list loaded without one in its URL:
+from the navigation bar, a default filter (reset on purpose, #1507) or a
+saved filter, so coming back to a Random list showed a new order. The seed is
+now kept per list type (scenes, markers, images, ...) in the browser's local
+storage: a list with no seed of its own uses the kept one, made once; the
+Reshuffle button (shown only for Random) makes and keeps a new one. A seed
+from a link is used for that list alone. Front page rows still get a fresh
+order each visit and do not change the kept seeds.
+Tested by tests/stash_patches_test.bats (random-seed.ts under Node).
+
+diff --git c/ui/v2.5/src/components/FrontPage/Control.tsx i/ui/v2.5/src/components/FrontPage/Control.tsx
+index fd33d8416..564a3edb6 100644
+--- c/ui/v2.5/src/components/FrontPage/Control.tsx
++++ i/ui/v2.5/src/components/FrontPage/Control.tsx
+@@ -13,6 +13,7 @@ import { SceneRecommendationRow } from "../Scenes/SceneRecommendationRow";
+ import { StudioRecommendationRow } from "../Studios/StudioRecommendationRow";
+ import { TagRecommendationRow } from "../Tags/TagRecommendationRow";
+ import { SceneMarkerRecommendationRow } from "../Scenes/SceneMarkerRecommendationRow";
++import { newRandomSeed } from "src/models/list-filter/random-seed";
+ 
+ interface IFilter {
+   mode: GQL.FilterMode;
+@@ -116,7 +117,8 @@ const SavedFilterResults: React.FC<ISavedFilterResults> = ({
+     const ret = new ListFilterModel(mode, config);
+     ret.currentPage = 1;
+     ret.configureFromSavedFilter(data.findSavedFilter);
+-    ret.randomSeed = -1;
++    // a fresh order each visit; not kept for the list pages (random-seed.ts)
++    ret.randomSeed = newRandomSeed();
+     return ret;
+   }, [data?.findSavedFilter, config]);
+ 
+@@ -146,7 +148,8 @@ const CustomFilterResults: React.FC<ICustomFilterProps> = ({
+     ret.sortDirection = customFilter.direction;
+     ret.itemsPerPage = itemsPerPage;
+     ret.currentPage = 1;
+-    ret.randomSeed = -1;
++    // a fresh order each visit; not kept for the list pages (random-seed.ts)
++    ret.randomSeed = newRandomSeed();
+     return ret;
+   }, [customFilter, config]);
+ 
+diff --git c/ui/v2.5/src/models/list-filter/filter.ts i/ui/v2.5/src/models/list-filter/filter.ts
+index 793ad497d..131cf8c41 100644
+--- c/ui/v2.5/src/models/list-filter/filter.ts
++++ i/ui/v2.5/src/models/list-filter/filter.ts
+@@ -10,6 +10,7 @@ import { getFilterOptions } from "./factory";
+ import { CriterionType, DisplayMode, SavedUIOptions } from "./types";
+ import { ListFilterOptions } from "./filter-options";
+ import { CustomFieldsCriterion } from "./criteria/custom-fields";
++import { listRandomSeed, newRandomSeed, storeRandomSeed } from "./random-seed";
+ 
+ interface IDecodedParams {
+   perPage?: number;
+@@ -323,8 +324,8 @@ export class ListFilterModel {
+     if (this.sortBy === "random") {
+       // #321 - set the random seed if it is not set
+       if (this.randomSeed === -1) {
+-        // generate 8-digit seed
+-        this.randomSeed = Math.floor(Math.random() * 10 ** 8);
++        // the order this list type had last time (random-seed.ts)
++        this.randomSeed = listRandomSeed(this.mode);
+       }
+     } else {
+       this.randomSeed = -1;
+@@ -572,7 +573,8 @@ export class ListFilterModel {
+   public reshuffleRandomSort() {
+     const ret = this.clone();
+     ret.currentPage = 1;
+-    ret.randomSeed = -1;
++    ret.randomSeed = newRandomSeed();
++    storeRandomSeed(ret.mode, ret.randomSeed);
+     return ret;
+   }
+ 
+diff --git c/ui/v2.5/src/models/list-filter/random-seed.ts i/ui/v2.5/src/models/list-filter/random-seed.ts
+new file mode 100644
+index 000000000..8059625ca
+--- /dev/null
++++ i/ui/v2.5/src/models/list-filter/random-seed.ts
+@@ -0,0 +1,50 @@
++// The seed of each list type's Random sort, kept in this browser, so a list
++// sorted by Random shows the same order when it is opened again (from the
++// navigation bar, a saved or default filter, or another page). Only a seed a
++// list made itself, or one Reshuffle made, is kept: a seed from a link or a
++// front page row is used for that list alone.
++
++const KEY_PREFIX = "stash-random-seed-";
++
++// An 8-digit seed.
++export function newRandomSeed(): number {
++  return Math.floor(Math.random() * 10 ** 8);
++}
++
++function store(): Storage | undefined {
++  try {
++    return window.localStorage;
++  } catch {
++    return undefined;
++  }
++}
++
++export function storedRandomSeed(mode: string): number | undefined {
++  const value = store()?.getItem(KEY_PREFIX + mode);
++  if (value === null || value === undefined || !/^\d+$/.test(value)) {
++    return undefined;
++  }
++  return Number.parseInt(value, 10);
++}
++
++// A browser that refuses to store (private mode, a full quota) keeps the
++// order for this page only, as before.
++export function storeRandomSeed(mode: string, seed: number) {
++  try {
++    store()?.setItem(KEY_PREFIX + mode, seed.toString());
++  } catch {
++    return;
++  }
++}
++
++// The seed for a list of this mode with no seed of its own: the kept one,
++// or a new one, kept from now on.
++export function listRandomSeed(mode: string): number {
++  const kept = storedRandomSeed(mode);
++  if (kept !== undefined) {
++    return kept;
++  }
++  const seed = newRandomSeed();
++  storeRandomSeed(mode, seed);
++  return seed;
++}

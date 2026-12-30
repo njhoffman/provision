@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-30
+
+### Added
+- Stash patch 0010: a list sorted by Random keeps its order (per list type, in the browser) until Reshuffle is pressed,
+  instead of a new order each time the list opens; front page rows still change each visit.
+- `tests/stash_patches_test.bats`: tests the files the Stash patches add (the random seed store, under Node).
+
 ## [0.21.5] - 2026-12-30
 
 ### Fixed
