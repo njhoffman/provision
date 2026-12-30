@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.5] - 2026-12-30
+
+### Fixed
+- Stash patch 0009: Batch Update Performers no longer panics on a performer merged on the stash-box
+  (stashapp/stash#7407, closed upstream as not planned), which stopped the rest of the batch; the
+  studio batch had the same nil dereference. With Go tests for both.
+
 ## [0.21.4] - 2026-12-30
 
 ### Fixed

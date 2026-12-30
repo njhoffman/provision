@@ -1,0 +1,124 @@
+Batch Update Performers and Studios no longer panic on an unmatched stash-box item.
+
+Updating an existing performer (Batch Update Performers) read the local id
+from the scraped performer's StoredID. A performer merged on the stash-box
+matches no local performer, so StoredID is nil and the job panicked, leaving
+the rest of the batch unupdated (stashapp/stash#7407, closed upstream as not
+planned). The studio batch had the same dereference twice. Both now use the
+id of the performer or studio being updated, as the tag batch already does,
+and handleMergedPerformer no longer dereferences a nil StoredID.
+Delete this file once develop fixes it.
+
+diff --git c/internal/manager/task_stash_box_tag.go i/internal/manager/task_stash_box_tag.go
+index 5193d9e68..58bb752e5 100644
+--- c/internal/manager/task_stash_box_tag.go
++++ i/internal/manager/task_stash_box_tag.go
+@@ -154,7 +154,7 @@ func (t *stashBoxBatchPerformerTagTask) handleMergedPerformer(ctx context.Contex
+ 		return nil, fmt.Errorf("loading merged performer %s from stashbox", *performer.RemoteMergedIntoId)
+ 	}
+ 
+-	if mergedPerformer.StoredID != nil && *mergedPerformer.StoredID != *performer.StoredID {
++	if mergedPerformer.StoredID != nil && performer.StoredID != nil && *mergedPerformer.StoredID != *performer.StoredID {
+ 		logger.Warnf("Performer %s merged into %s, but both exist locally, not merging", *performer.StoredID, *mergedPerformer.StoredID)
+ 		return nil, nil
+ 	}
+@@ -165,7 +165,9 @@ func (t *stashBoxBatchPerformerTagTask) handleMergedPerformer(ctx context.Contex
+ 
+ func (t *stashBoxBatchPerformerTagTask) processMatchedPerformer(ctx context.Context, p *models.ScrapedPerformer, excluded map[string]bool, merge map[string]bool) {
+ 	if t.performer != nil {
+-		storedID, _ := strconv.Atoi(*p.StoredID)
++		// The performer being updated, not p.StoredID: a performer merged on the
++		// stash-box is matched to no local one, so its StoredID is nil (#7407).
++		storedID := t.performer.ID
+ 
+ 		image, err := p.GetImage(ctx, excluded)
+ 		if err != nil {
+@@ -368,7 +370,9 @@ func (t *stashBoxBatchStudioTagTask) findStashBoxStudio(ctx context.Context) (*m
+ 
+ func (t *stashBoxBatchStudioTagTask) processMatchedStudio(ctx context.Context, s *models.ScrapedStudio, excluded map[string]bool) {
+ 	if t.studio != nil {
+-		storedID, _ := strconv.Atoi(*s.StoredID)
++		// The studio being updated, not s.StoredID, which is nil when the
++		// stash-box studio matched no local one (as for performers, #7407).
++		storedID := t.studio.ID
+ 
+ 		if s.Parent != nil && t.createParent {
+ 			err := t.processParentStudio(ctx, s.Parent, excluded)
+@@ -392,7 +396,7 @@ func (t *stashBoxBatchStudioTagTask) processMatchedStudio(ctx context.Context, s
+ 				return err
+ 			}
+ 
+-			partial := s.ToPartial(*s.StoredID, t.box.Endpoint, excluded, existingStashIDs)
++			partial := s.ToPartial(strconv.Itoa(storedID), t.box.Endpoint, excluded, existingStashIDs)
+ 
+ 			if err := studio.ValidateModify(ctx, partial, qb); err != nil {
+ 				return err
+diff --git c/internal/manager/task_stash_box_tag_test.go i/internal/manager/task_stash_box_tag_test.go
+new file mode 100644
+index 000000000..7db4a176d
+--- /dev/null
++++ i/internal/manager/task_stash_box_tag_test.go
+@@ -0,0 +1,63 @@
++package manager
++
++import (
++	"context"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/mock"
++
++	"github.com/stashapp/stash/pkg/models"
++	"github.com/stashapp/stash/pkg/models/mocks"
++)
++
++// A performer merged on the stash-box matches no local performer, so the
++// scraped one has no StoredID; updating the local performer must not panic
++// (stashapp/stash#7407) and must write to that performer.
++func TestProcessMatchedPerformerWithoutStoredID(t *testing.T) {
++	db := mocks.NewDatabase()
++	saved := instance
++	instance = &Manager{Repository: db.Repository()}
++	defer func() { instance = saved }()
++
++	const id = 7
++	local := &models.Performer{ID: id, Name: "Ann", Aliases: models.NewRelatedStrings([]string{}), StashIDs: models.NewRelatedStashIDs([]models.StashID{})}
++	db.Performer.On("GetStashIDs", mock.Anything, id).Return([]models.StashID{}, nil)
++	db.Performer.On("Find", mock.Anything, id).Return(local, nil)
++	db.Performer.On("UpdatePartial", mock.Anything, id, mock.Anything).Return(local, nil)
++	db.Performer.On("Query", mock.Anything, mock.Anything, mock.Anything).Return([]*models.Performer{}, 0, nil) // no other performer has the name
++
++	name := "Ann"
++	remote := "remote-merged"
++	task := &stashBoxBatchPerformerTagTask{box: &models.StashBox{Endpoint: "https://box.example/graphql"}, performer: local}
++	scraped := &models.ScrapedPerformer{Name: &name, RemoteSiteID: &remote} // StoredID nil
++
++	assert.NotPanics(t, func() {
++		task.processMatchedPerformer(context.Background(), scraped, map[string]bool{}, map[string]bool{})
++	})
++	db.Performer.AssertCalled(t, "GetStashIDs", mock.Anything, id)
++	db.Performer.AssertCalled(t, "UpdatePartial", mock.Anything, id, mock.Anything)
++}
++
++// The same for a studio found by name that matched no local studio.
++func TestProcessMatchedStudioWithoutStoredID(t *testing.T) {
++	db := mocks.NewDatabase()
++	saved := instance
++	instance = &Manager{Repository: db.Repository()}
++	defer func() { instance = saved }()
++
++	const id = 9
++	local := &models.Studio{ID: id, Name: "Acme", Aliases: models.NewRelatedStrings([]string{}), StashIDs: models.NewRelatedStashIDs([]models.StashID{})}
++	db.Studio.On("GetStashIDs", mock.Anything, id).Return([]models.StashID{}, nil)
++	db.Studio.On("Find", mock.Anything, id).Return(local, nil)
++	db.Studio.On("UpdatePartial", mock.Anything, mock.Anything).Return(local, nil)
++
++	remote := "remote-studio"
++	task := &stashBoxBatchStudioTagTask{box: &models.StashBox{Endpoint: "https://box.example/graphql"}, studio: local}
++	scraped := &models.ScrapedStudio{Name: "Acme", RemoteSiteID: &remote} // StoredID nil
++
++	assert.NotPanics(t, func() {
++		task.processMatchedStudio(context.Background(), scraped, map[string]bool{})
++	})
++	db.Studio.AssertCalled(t, "GetStashIDs", mock.Anything, id)
++}
