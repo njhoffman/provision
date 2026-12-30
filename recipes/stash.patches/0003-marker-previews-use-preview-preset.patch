@@ -1,70 +1,102 @@
 Generate marker video previews with the Preview generation preset.
 
-markerPreviewVideo (pkg/scene/generate/marker_preview.go) hard-codes
-`-preset veryslow`, so marker previews ignore the Preview generation setting
-that scene, clip and image previews follow. On this machine three 10 s marker
-clips took about 2 of a scene's 11 minutes of generating. This passes the
-configured preset in (an empty one keeps veryslow).
+Marker previews do not follow the Preview generation setting that scene, clip
+and image previews follow: since develop 217997336 (#7367, configurable codecs)
+markerPreviewPreset (pkg/scene/generate/marker_preview.go) picks a fixed preset
+per codec (veryslow for H.264, slow for HEVC and AV1). On this machine three
+10 s marker clips took about 2 of a scene's 11 minutes of generating. This
+passes the configured preset in, for every codec; an empty one keeps
+upstream's per-codec default.
 Not reported upstream yet. Delete this file once develop uses the setting.
 
-diff --git i/internal/manager/task_generate_markers.go w/internal/manager/task_generate_markers.go
-index c7341c81..eec79949 100644
---- i/internal/manager/task_generate_markers.go
-+++ w/internal/manager/task_generate_markers.go
-@@ -131,7 +131,7 @@ func (t *GenerateMarkersTask) generateMarker(videoFile *models.VideoFile, scene
- 	g := t.generator
- 
- 	if t.VideoPreview {
--		if err := g.MarkerPreviewVideo(context.TODO(), videoFile.Path, sceneHash, seconds, sceneMarker.EndSeconds, instance.Config.GetPreviewAudio(), instance.Config.GetMaxMarkerPreviewDuration(), instance.Config.GetDefaultMarkerPreviewDuration()); err != nil {
-+		if err := g.MarkerPreviewVideo(context.TODO(), videoFile.Path, sceneHash, seconds, sceneMarker.EndSeconds, instance.Config.GetPreviewAudio(), instance.Config.GetMaxMarkerPreviewDuration(), instance.Config.GetDefaultMarkerPreviewDuration(), instance.Config.GetPreviewPreset().String()); err != nil {
+diff --git a/internal/manager/task_generate_markers.go b/internal/manager/task_generate_markers.go
+index 58b7eb8ef..fcca01ddd 100644
+--- a/internal/manager/task_generate_markers.go
++++ b/internal/manager/task_generate_markers.go
+@@ -137,6 +137,7 @@ func (t *GenerateMarkersTask) generateMarker(videoFile *models.VideoFile, scene
+ 			MaxDuration:     instance.Config.GetMaxMarkerPreviewDuration(),
+ 			DefaultDuration: instance.Config.GetDefaultMarkerPreviewDuration(),
+ 			Codec:           t.Codec,
++			Preset:          instance.Config.GetPreviewPreset().String(),
+ 		}); err != nil {
  			logger.Errorf("[generator] failed to generate marker video for scene (%d) marker (%d) at %s: %v", scene.ID, sceneMarker.ID, formatSeconds(float64(sceneMarker.Seconds)), err)
  			logErrorOutput(err)
- 		}
-diff --git i/pkg/scene/generate/marker_preview.go w/pkg/scene/generate/marker_preview.go
-index 070f80ad..5cfd9c68 100644
---- i/pkg/scene/generate/marker_preview.go
-+++ w/pkg/scene/generate/marker_preview.go
-@@ -46,7 +46,8 @@ func markerPreviewDuration(seconds float64, endSeconds *float64, maxDuration int
- 	return duration, duration > 0
+diff --git a/pkg/scene/generate/marker_preview.go b/pkg/scene/generate/marker_preview.go
+index cd52ecc0f..1f5383659 100644
+--- a/pkg/scene/generate/marker_preview.go
++++ b/pkg/scene/generate/marker_preview.go
+@@ -53,6 +53,8 @@ type MarkerPreviewVideoOptions struct {
+ 	MaxDuration     int
+ 	DefaultDuration int
+ 	Codec           models.GeneratedVideoCodec
++	// Preset is the encoder preset (the Preview generation setting); empty keeps the codec's default.
++	Preset string
  }
  
--func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash string, seconds float64, endSeconds *float64, includeAudio bool, maxDuration int, defaultDuration int) error {
-+// preset is the x264 preset (the Preview generation setting); empty keeps veryslow.
-+func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash string, seconds float64, endSeconds *float64, includeAudio bool, maxDuration int, defaultDuration int, preset string) error {
- 	lockCtx := g.LockManager.ReadLock(ctx, input)
- 	defer lockCtx.Cancel()
- 
-@@ -67,6 +68,7 @@ func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash st
- 		Seconds:  seconds,
+ func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash string, seconds float64, endSeconds *float64, options MarkerPreviewVideoOptions) error {
+@@ -77,6 +79,7 @@ func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash st
  		Duration: duration,
- 		Audio:    includeAudio,
-+		Preset:   preset,
+ 		Audio:    options.IncludeAudio,
+ 		Codec:    options.Codec,
++		Preset:   options.Preset,
  	})); err != nil {
  		return err
  	}
-@@ -80,6 +82,7 @@ type sceneMarkerOptions struct {
- 	Seconds  float64
+@@ -86,10 +89,13 @@ func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash st
+ 	return nil
+ }
+ 
+-// markerPreviewPreset returns the fixed (not user-configurable) preset for marker previews.
+-// x265 veryslow is ~10x slower than x264 veryslow (33s vs 3s per 20s clip), and SVT-AV1's
+-// veryslow mapping (preset 4) is similarly slow, so only H.264 keeps veryslow.
+-func markerPreviewPreset(codec models.GeneratedVideoCodec) string {
++// markerPreviewPreset returns the preset for marker previews: the configured one, else a
++// default per codec. x265 veryslow is ~10x slower than x264 veryslow (33s vs 3s per 20s clip),
++// and SVT-AV1's veryslow mapping (preset 4) is similarly slow, so only H.264 defaults to veryslow.
++func markerPreviewPreset(codec models.GeneratedVideoCodec, preset string) string {
++	if preset != "" {
++		return preset
++	}
+ 	if codec == models.GeneratedVideoCodecHevc || codec == models.GeneratedVideoCodecAv1 {
+ 		return "slow"
+ 	}
+@@ -101,6 +107,7 @@ type sceneMarkerOptions struct {
  	Duration float64
  	Audio    bool
+ 	Codec    models.GeneratedVideoCodec
 +	Preset   string
  }
  
  func (g Generator) markerPreviewVideo(input string, options sceneMarkerOptions) generateFn {
-@@ -90,11 +93,16 @@ func (g Generator) markerPreviewVideo(input string, options sceneMarkerOptions)
+@@ -111,7 +118,7 @@ func (g Generator) markerPreviewVideo(input string, options sceneMarkerOptions)
  		var videoArgs ffmpeg.Args
  		videoArgs = videoArgs.VideoFilter(videoFilter)
  
-+		preset := options.Preset
-+		if preset == "" {
-+			preset = "veryslow"
-+		}
-+
+-		videoCodec, codecArgs := videoEncoderArgs(options.Codec, markerPreviewPreset(options.Codec), 24)
++		videoCodec, codecArgs := videoEncoderArgs(options.Codec, markerPreviewPreset(options.Codec, options.Preset), 24)
+ 		videoArgs = append(videoArgs, codecArgs...)
  		videoArgs = append(videoArgs,
- 			"-pix_fmt", "yuv420p",
- 			"-profile:v", "high",
- 			"-level", "4.2",
--			"-preset", "veryslow",
-+			"-preset", preset,
- 			"-crf", "24",
  			"-movflags", "+faststart",
- 			"-threads", "4",
+diff --git a/pkg/scene/generate/marker_preview_test.go b/pkg/scene/generate/marker_preview_test.go
+index 9ffa9dcb5..1a3511b55 100644
+--- a/pkg/scene/generate/marker_preview_test.go
++++ b/pkg/scene/generate/marker_preview_test.go
+@@ -159,8 +159,16 @@ func TestMarkerPreviewPreset(t *testing.T) {
+ 		models.GeneratedVideoCodecHevc: "slow",
+ 		models.GeneratedVideoCodecAv1:  "slow",
+ 	} {
+-		if got := markerPreviewPreset(codec); got != want {
+-			t.Errorf("markerPreviewPreset(%q) = %q, want %q", codec, got, want)
++		if got := markerPreviewPreset(codec, ""); got != want {
++			t.Errorf("markerPreviewPreset(%q, \"\") = %q, want %q", codec, got, want)
++		}
++	}
++}
++
++func TestMarkerPreviewPresetConfigured(t *testing.T) {
++	for _, codec := range []models.GeneratedVideoCodec{"", models.GeneratedVideoCodecH264, models.GeneratedVideoCodecHevc, models.GeneratedVideoCodecAv1} {
++		if got := markerPreviewPreset(codec, "fast"); got != "fast" {
++			t.Errorf("markerPreviewPreset(%q, \"fast\") = %q, want fast", codec, got)
+ 		}
+ 	}
+ }

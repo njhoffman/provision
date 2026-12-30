@@ -312,7 +312,7 @@ index 000000000..297c936f3
 +	assert.Equal(t, "sprites 1/1", line)
 +}
 diff --git a/internal/manager/task_scan.go b/internal/manager/task_scan.go
-index 834714672..f237b6dd7 100644
+index d1012db39..9b56ea2f4 100644
 --- a/internal/manager/task_scan.go
 +++ b/internal/manager/task_scan.go
 @@ -43,6 +43,13 @@ type ScanJob struct {
@@ -377,7 +377,7 @@ index 834714672..f237b6dd7 100644
  	}
  
  	r, err := j.scanner.ScanFile(ctx, f)
-@@ -751,11 +764,13 @@ type generators struct {
+@@ -756,11 +769,13 @@ type generators struct {
  	taskQueue *job.TaskQueue
  }
  
@@ -393,7 +393,7 @@ index 834714672..f237b6dd7 100644
  	}
  }
  
-@@ -783,7 +798,7 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
+@@ -788,7 +803,7 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
  			Overwrite: overwrite,
  		}
  
@@ -402,7 +402,7 @@ index 834714672..f237b6dd7 100644
  	}
  
  	// avoid adding a task if the file isn't a video file
-@@ -798,7 +813,7 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
+@@ -803,7 +818,7 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
  			taskPreview.Start(ctx)
  		}
  
@@ -411,7 +411,7 @@ index 834714672..f237b6dd7 100644
  	}
  
  	if t.GenerateImagePhashes != nil {
-@@ -815,7 +830,7 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
+@@ -820,7 +835,7 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
  			}
  		}
  
@@ -420,7 +420,7 @@ index 834714672..f237b6dd7 100644
  	}
  
  	return nil
-@@ -847,7 +862,7 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
+@@ -852,7 +867,7 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
  			taskSprite.Start(ctx)
  		}
  
@@ -429,7 +429,7 @@ index 834714672..f237b6dd7 100644
  	}
  
  	if t.GenerateVideoPhashes != nil {
-@@ -861,7 +876,7 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
+@@ -866,7 +881,7 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
  			taskPhash.Start(ctx)
  		}
  
@@ -438,7 +438,7 @@ index 834714672..f237b6dd7 100644
  	}
  
  	if t.GeneratePreviews != nil || t.GenerateImagePreviews != nil {
-@@ -890,12 +905,12 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
+@@ -895,12 +910,12 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
  		}
  
  		// use value of generate previews if present, otherwise use images
@@ -454,7 +454,7 @@ index 834714672..f237b6dd7 100644
  	}
  
  	if t.GenerateCovers != nil {
-@@ -908,7 +923,7 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
+@@ -913,7 +928,7 @@ func (g *sceneGenerators) Generate(ctx context.Context, s *models.Scene, f *mode
  			taskCover.Start(ctx)
  		}
  
@@ -701,7 +701,7 @@ index bd0864a27..ed7d1f72b 100644
  			// don't assess if already missing
  			if f.MissingSince != nil {
 diff --git a/pkg/job/progress.go b/pkg/job/progress.go
-index 20ed371fa..fa0b8ddbe 100644
+index 331787a5b..b79f1e13d 100644
 --- a/pkg/job/progress.go
 +++ b/pkg/job/progress.go
 @@ -33,6 +33,8 @@ type kindCount struct {

@@ -1,8 +1,8 @@
 diff --git a/graphql/schema/schema.graphql b/graphql/schema/schema.graphql
-index 0868ab79d..f22231437 100644
+index 05b6748fc..2dfc060fe 100644
 --- a/graphql/schema/schema.graphql
 +++ b/graphql/schema/schema.graphql
-@@ -566,6 +566,13 @@ type Mutation {
+@@ -571,6 +571,13 @@ type Mutation {
  
    stopJob(job_id: ID!): Boolean!
    stopAllJobs: Boolean!
@@ -86,11 +86,11 @@ index 44b6b15c4..2c6101f81 100644
  
  	if j.Progress != -1 {
 diff --git a/internal/manager/task_generate.go b/internal/manager/task_generate.go
-index e137e8790..9a93e3548 100644
+index 2156c9370..ceee03bf2 100644
 --- a/internal/manager/task_generate.go
 +++ b/internal/manager/task_generate.go
-@@ -179,6 +179,8 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
- 
+@@ -188,6 +188,8 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+ 	j.resolveCodecs(IsGeneratedVideoCodecSupported)
  	j.progress = progress
  	progress.Kinds(j.selectedKinds()...)
 +	// pauses between tasks, once the in-flight ones finish
@@ -98,7 +98,7 @@ index e137e8790..9a93e3548 100644
  
  	queue := make(chan Task, generateQueueSize)
  	go func() {
-@@ -353,6 +355,16 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+@@ -362,6 +364,16 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
  			continue
  		}
  
@@ -1082,10 +1082,10 @@ index 06adf1b06..c1abc2752 100644
            <div className="job-description">
              <div>
 diff --git a/ui/v2.5/src/components/Settings/styles.scss b/ui/v2.5/src/components/Settings/styles.scss
-index 3f3a292b4..40d123455 100644
+index a955af5f4..d9727d5cb 100644
 --- a/ui/v2.5/src/components/Settings/styles.scss
 +++ b/ui/v2.5/src/components/Settings/styles.scss
-@@ -314,10 +314,15 @@
+@@ -336,10 +336,15 @@
      color: $danger;
    }
  
@@ -1103,10 +1103,10 @@ index 3f3a292b4..40d123455 100644
    .finished {
      color: $text-muted;
 diff --git a/ui/v2.5/src/core/StashService.ts b/ui/v2.5/src/core/StashService.ts
-index e46ef8de4..707ecfc54 100644
+index c04c5fa85..b8590c2eb 100644
 --- a/ui/v2.5/src/core/StashService.ts
 +++ b/ui/v2.5/src/core/StashService.ts
-@@ -2839,6 +2839,18 @@ export const mutateStopJob = (jobID: string) =>
+@@ -2842,6 +2842,18 @@ export const mutateStopJob = (jobID: string) =>
      variables: { job_id: jobID },
    });
  

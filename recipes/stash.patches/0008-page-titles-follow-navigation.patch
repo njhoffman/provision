@@ -307,10 +307,10 @@ index a4336fea9..37802c7ef 100644
  import Tag from "./TagDetails/Tag";
  import TagCreate from "./TagDetails/TagCreate";
 diff --git a/ui/v2.5/src/pluginApi.d.ts b/ui/v2.5/src/pluginApi.d.ts
-index aa7ed6e27..fe076ca5b 100644
+index edc8c32cf..8b5bfa776 100644
 --- a/ui/v2.5/src/pluginApi.d.ts
 +++ b/ui/v2.5/src/pluginApi.d.ts
-@@ -621,6 +621,7 @@ declare namespace PluginApi {
+@@ -630,6 +630,7 @@ declare namespace PluginApi {
      const ReactFontAwesome: typeof import("@fortawesome/react-fontawesome");
      const ReactSelect: typeof import("react-select");
      const ReactSlick: typeof import("@ant-design/react-slick");

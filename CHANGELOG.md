@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.4] - 2026-12-30
+
+### Fixed
+- The local Stash patches 0003 to 0008 apply to develop again (5720c0cf5). Upstream's configurable
+  codecs for generated videos (#7367) moved the code under 0003 to 0007, so `recipe install stash`
+  stopped with "does not apply". 0003 now passes the Preview generation preset into upstream's
+  per-codec marker preview preset (an empty one keeps upstream's default); the others only moved.
+
 ## [0.21.3] - 2026-12-12
 
 ### Fixed

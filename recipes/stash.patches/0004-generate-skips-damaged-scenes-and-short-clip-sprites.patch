@@ -15,10 +15,10 @@ files on two or more days, 2026-11-25). Two kinds:
 
 Not reported upstream yet. Delete this file once develop has both.
 
-diff --git i/internal/manager/generator_sprite.go w/internal/manager/generator_sprite.go
+diff --git a/internal/manager/generator_sprite.go b/internal/manager/generator_sprite.go
 index dc56fde88..be313ea96 100644
---- i/internal/manager/generator_sprite.go
-+++ w/internal/manager/generator_sprite.go
+--- a/internal/manager/generator_sprite.go
++++ b/internal/manager/generator_sprite.go
 @@ -149,6 +149,33 @@ func NewSpriteGenerator(videoFile ffmpeg.VideoFile, videoChecksum string, imageO
  	}, nil
  }
@@ -70,11 +70,11 @@ index dc56fde88..be313ea96 100644
  			if err != nil {
  				return err
  			}
-diff --git i/internal/manager/generator_sprite_clamp_test.go w/internal/manager/generator_sprite_clamp_test.go
+diff --git a/internal/manager/generator_sprite_clamp_test.go b/internal/manager/generator_sprite_clamp_test.go
 new file mode 100644
 index 000000000..bfad82b31
 --- /dev/null
-+++ w/internal/manager/generator_sprite_clamp_test.go
++++ b/internal/manager/generator_sprite_clamp_test.go
 @@ -0,0 +1,30 @@
 +package manager
 +
@@ -106,12 +106,12 @@ index 000000000..bfad82b31
 +		t.Error("2256 is not in the list")
 +	}
 +}
-diff --git i/internal/manager/task_generate.go w/internal/manager/task_generate.go
-index 0ad9bcd9f..520e591c6 100644
---- i/internal/manager/task_generate.go
-+++ w/internal/manager/task_generate.go
-@@ -70,8 +70,17 @@ type GenerateJob struct {
- 	fileNamingAlgo models.HashAlgorithm
+diff --git a/internal/manager/task_generate.go b/internal/manager/task_generate.go
+index 435d73899..256901ae1 100644
+--- a/internal/manager/task_generate.go
++++ b/internal/manager/task_generate.go
+@@ -78,8 +78,17 @@ type GenerateJob struct {
+ 	skipVideoPreviews bool
  
  	totals totalsGenerate
 +
@@ -128,7 +128,7 @@ index 0ad9bcd9f..520e591c6 100644
  type totalsGenerate struct {
  	covers                   int64
  	sprites                  int64
-@@ -85,6 +94,8 @@ type totalsGenerate struct {
+@@ -93,6 +102,8 @@ type totalsGenerate struct {
  	clipPreviews             int64
  	imageThumbnails          int64
  
@@ -137,7 +137,7 @@ index 0ad9bcd9f..520e591c6 100644
  	tasks int
  }
  
-@@ -135,6 +146,11 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+@@ -145,6 +156,11 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
  		r := j.repository
  		if err := r.WithReadTxn(ctx, func(ctx context.Context) error {
  			qb := r.Scene
@@ -149,7 +149,7 @@ index 0ad9bcd9f..520e591c6 100644
  			if len(j.input.SceneIDs) == 0 &&
  				len(j.input.MarkerIDs) == 0 &&
  				len(j.input.ImageIDs) == 0 &&
-@@ -204,6 +220,9 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+@@ -214,6 +230,9 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
  		}
  
  		totals := j.totals
@@ -159,7 +159,7 @@ index 0ad9bcd9f..520e591c6 100644
  		logMsg := "Generating"
  		if j.input.Covers {
  			logMsg += fmt.Sprintf(" %d covers", totals.covers)
-@@ -337,6 +356,27 @@ func (j *GenerateJob) queueScenesTasks(ctx context.Context, g *generate.Generato
+@@ -347,6 +366,27 @@ func (j *GenerateJob) queueScenesTasks(ctx context.Context, g *generate.Generato
  	}
  }
  
@@ -187,7 +187,7 @@ index 0ad9bcd9f..520e591c6 100644
  func (j *GenerateJob) queueImagesTasks(ctx context.Context, g *generate.Generator, paths []string, queue chan<- Task) {
  	const batchSize = 1000
  
-@@ -415,6 +455,11 @@ func getGeneratePreviewOptions(optionsInput GeneratePreviewOptionsInput) generat
+@@ -480,6 +520,11 @@ func getGeneratePreviewOptions(optionsInput GeneratePreviewOptionsInput) generat
  func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator, scene *models.Scene, queue chan<- Task) {
  	r := j.repository
  

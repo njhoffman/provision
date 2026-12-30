@@ -1,8 +1,8 @@
 diff --git a/internal/manager/task_generate.go b/internal/manager/task_generate.go
-index 520e591c6..e137e8790 100644
+index 256901ae1..2156c9370 100644
 --- a/internal/manager/task_generate.go
 +++ b/internal/manager/task_generate.go
-@@ -73,6 +73,9 @@ type GenerateJob struct {
+@@ -81,6 +81,9 @@ type GenerateJob struct {
  
  	// skipTagID: scenes with this tag (skipTagName) are left out; 0: none.
  	skipTagID int
@@ -12,7 +12,7 @@ index 520e591c6..e137e8790 100644
  }
  
  // skipTagName: Generate leaves scenes with this tag alone. File Quality tags a
-@@ -99,6 +102,67 @@ type totalsGenerate struct {
+@@ -107,6 +110,67 @@ type totalsGenerate struct {
  	tasks int
  }
  
@@ -80,17 +80,16 @@ index 520e591c6..e137e8790 100644
  func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error {
  	var scenes []*models.Scene
  	var markers []*models.SceneMarker
-@@ -113,6 +177,9 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
- 
+@@ -122,6 +186,8 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
  	logger.Infof("Generate started with %d parallel tasks", parallelTasks)
  
+ 	j.resolveCodecs(IsGeneratedVideoCodecSupported)
 +	j.progress = progress
 +	progress.Kinds(j.selectedKinds()...)
-+
+ 
  	queue := make(chan Task, generateQueueSize)
  	go func() {
- 		defer close(queue)
-@@ -292,6 +359,11 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
+@@ -302,6 +368,11 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
  		localTask := f
  		go progress.ExecuteTask(localTask.GetDescription(), func() {
  			localTask.Start(ctx)
@@ -102,7 +101,7 @@ index 520e591c6..e137e8790 100644
  			wg.Done()
  			progress.Increment()
  		})
-@@ -469,8 +541,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+@@ -534,8 +605,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
  
  		if task.required(ctx) {
  			j.totals.covers++
@@ -112,7 +111,7 @@ index 520e591c6..e137e8790 100644
  		}
  	}
  
-@@ -483,8 +554,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+@@ -548,8 +618,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
  
  		if task.required() {
  			j.totals.sprites++
@@ -122,7 +121,7 @@ index 520e591c6..e137e8790 100644
  		}
  	}
  
-@@ -506,15 +576,17 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+@@ -571,15 +640,17 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
  		}
  
  		if task.required() {
@@ -142,7 +141,7 @@ index 520e591c6..e137e8790 100644
  		}
  	}
  
-@@ -534,9 +606,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+@@ -600,9 +671,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
  		markers := task.markersNeeded(ctx)
  		if markers > 0 {
  			j.totals.markers += int64(markers)
@@ -153,7 +152,7 @@ index 520e591c6..e137e8790 100644
  		}
  	}
  
-@@ -551,8 +621,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+@@ -618,8 +687,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
  		}
  		if task.required() {
  			j.totals.transcodes++
@@ -163,7 +162,7 @@ index 520e591c6..e137e8790 100644
  		}
  	}
  
-@@ -568,8 +637,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+@@ -635,8 +703,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
  
  			if task.required() {
  				j.totals.phashes++
@@ -173,7 +172,7 @@ index 520e591c6..e137e8790 100644
  			}
  		}
  	}
-@@ -584,8 +652,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
+@@ -651,8 +718,7 @@ func (j *GenerateJob) queueSceneJobs(ctx context.Context, g *generate.Generator,
  
  		if task.required() {
  			j.totals.interactiveHeatmapSpeeds++
@@ -183,7 +182,7 @@ index 520e591c6..e137e8790 100644
  		}
  	}
  }
-@@ -602,8 +669,7 @@ func (j *GenerateJob) queueMarkerJob(g *generate.Generator, marker *models.Scene
+@@ -670,8 +736,7 @@ func (j *GenerateJob) queueMarkerJob(g *generate.Generator, marker *models.Scene
  		generator:           g,
  	}
  	j.totals.markers++
@@ -193,7 +192,7 @@ index 520e591c6..e137e8790 100644
  }
  
  func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image, queue chan<- Task) {
-@@ -615,8 +681,7 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image,
+@@ -683,8 +748,7 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image,
  
  		if task.required() {
  			j.totals.imageThumbnails++
@@ -203,7 +202,7 @@ index 520e591c6..e137e8790 100644
  		}
  	}
  
-@@ -628,8 +693,7 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image,
+@@ -696,8 +760,7 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image,
  
  		if task.required() {
  			j.totals.clipPreviews++
@@ -213,7 +212,7 @@ index 520e591c6..e137e8790 100644
  		}
  	}
  
-@@ -645,8 +709,7 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image,
+@@ -713,8 +776,7 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, image *models.Image,
  
  				if task.required() {
  					j.totals.imagePhashes++
@@ -224,7 +223,7 @@ index 520e591c6..e137e8790 100644
  			}
  		}
 diff --git a/internal/manager/task_generate_test.go b/internal/manager/task_generate_test.go
-index e04183bf1..f7a6bef31 100644
+index cff2930d9..ae2f86ef4 100644
 --- a/internal/manager/task_generate_test.go
 +++ b/internal/manager/task_generate_test.go
 @@ -67,7 +67,12 @@ func TestGenerateJobQueuesTaskPerOption(t *testing.T) {
@@ -241,9 +240,9 @@ index e04183bf1..f7a6bef31 100644
  				if m, ok := task.(*GenerateMarkersTask); ok {
  					assert.Equal(t, tt.input.Markers, m.VideoPreview, "marker VideoPreview")
  					assert.Equal(t, tt.input.MarkerImagePreviews, m.ImagePreview, "marker ImagePreview")
-@@ -77,3 +82,39 @@ func TestGenerateJobQueuesTaskPerOption(t *testing.T) {
- 		})
- 	}
+@@ -137,3 +142,39 @@ func TestGenerateJobResolveCodecs(t *testing.T) {
+ 		assert.False(t, j.skipVideoPreviews)
+ 	})
  }
 +
 +// Each queued task carries the items it makes, by kind, for the counts line.
@@ -327,7 +326,7 @@ index 5c29e9b0a..cc232d2d0 100644
  	if time.Since(u.lastUpdate) < u.m.updateThrottleLimit {
  		if u.updateTimer == nil {
 diff --git a/pkg/job/progress.go b/pkg/job/progress.go
-index 51216331d..20ed371fa 100644
+index d5d403321..331787a5b 100644
 --- a/pkg/job/progress.go
 +++ b/pkg/job/progress.go
 @@ -1,6 +1,10 @@
