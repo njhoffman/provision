@@ -173,6 +173,26 @@ _fetch_claude() (
   bash "$tmp/claude-install.sh"
 )
 
+# fn row: bats from bats-core's newest release (it has no assets: the tag's source and its
+# install.sh; apt's is one or more releases behind), in ~/.local/opt/bats, linked into
+# ~/.local/bin, before /usr/bin in PATH: apt's bats can stay.
+install_bats() { ui_run "$1 (bats-core/bats-core)" _fetch_bats; }
+
+_fetch_bats() (
+  local tag tmp opt=$HOME/.local/opt/bats
+  tag=$(curl --proto '=https' -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/bats-core/bats-core/releases/latest) || exit
+  tag=${tag##*/}
+  [[ $tag == v[0-9]* ]] || { printf 'no bats release found: %s\n' "$tag" >&2; exit 1; }
+  tmp=$(mktemp -d) || exit
+  trap 'rm -rf "$tmp"' EXIT
+  curl --proto '=https' -fsSL "https://github.com/bats-core/bats-core/archive/refs/tags/$tag.tar.gz" -o "$tmp/bats.tar.gz" || exit
+  mkdir -p "$tmp/src" "$HOME/.local/opt" "$HOME/.local/bin" &&
+    tar -xzf "$tmp/bats.tar.gz" -C "$tmp/src" --strip-components=1 &&
+    bash "$tmp/src/install.sh" "$tmp/bats" && [[ -x $tmp/bats/bin/bats ]] || exit 1
+  rm -rf "$opt"
+  mv "$tmp/bats" "$opt" && ln -sfn "$opt/bin/bats" "$HOME/.local/bin/bats"
+)
+
 # fn row: AWS CLI v2 from AWS's installer (apt has none on Ubuntu 24.04; PyPI's
 # awscli is v1), per user: the install in ~/.local/aws-cli, aws and aws_completer
 # linked into ~/.local/bin. --upgrade reinstalls the latest (--update).

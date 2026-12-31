@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-31
+
+### Changed
+- `bats` comes from bats-core's newest release, in `~/.local/opt/bats`, not from apt, which is a release behind. A host that
+  has bats keeps it until `deploy --upgrade` (or `deploy --only tools --upgrade`).
+
 ## [0.26.2] - 2026-12-31
 
 ### Added

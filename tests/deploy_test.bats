@@ -1891,6 +1891,34 @@ STUB
   grep -q '^claude update$' "$TMP_HOME/calls"
 }
 
+@test "tools: bats comes from bats-core's newest release; a failed download keeps the installed one" {
+  mkdir -p "$TMP_HOME/bin" "$TMP_HOME/dl/bats-core-9.9.0"
+  cat >"$TMP_HOME/dl/bats-core-9.9.0/install.sh" <<'SH'
+mkdir -p "$1/bin" && printf '#!/bin/sh\necho Bats 9.9.0\n' >"$1/bin/bats" && chmod +x "$1/bin/bats"
+SH
+  tar -czf "$TMP_HOME/dl/bats.tar.gz" -C "$TMP_HOME/dl" bats-core-9.9.0
+  cat >"$TMP_HOME/bin/curl" <<'STUB'
+#!/bin/sh
+case "$*" in
+  *releases/latest*) printf %s "https://github.com/bats-core/bats-core/releases/${TAG:-tag/v9.9.0}"; exit ;;
+  *archive/refs/tags/v9.9.0.tar.gz*) ;;
+  *) exit 22 ;;
+esac
+while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
+cp "$HOME/dl/bats.tar.gz" "$out"
+STUB
+  chmod +x "$TMP_HOME/bin/curl"
+  run _tools '_fetch_bats'
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [ "$("$TMP_HOME/.local/bin/bats")" = "Bats 9.9.0" ]
+  TAG=latest run _tools '_fetch_bats'
+  [ "$status" -ne 0 ]
+  [[ $output == *"no bats release found"* ]]
+  TAG=tag/v8.0.0 run _tools '_fetch_bats'
+  [ "$status" -ne 0 ]
+  [ "$("$TMP_HOME/.local/bin/bats")" = "Bats 9.9.0" ]
+}
+
 @test "manifest: toolchains come before the rows that need them" {
   run awk -F'\t+' '!/^#/ && NF > 2 {
     n = split($1, c, ","); for (i = 1; i <= n; i++) if (!(c[i] in at)) at[c[i]] = NR

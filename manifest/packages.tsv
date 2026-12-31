@@ -80,7 +80,7 @@ fd				minimal	gh	sharkdp/fd		fd-v[0-9.]+-{arch}-unknown-linux-(musl|gnu)\.tar\.g
 bat				minimal	gh	sharkdp/bat		bat-v[0-9.]+-{arch}-unknown-linux-(musl|gnu)\.tar\.gz
 jq				minimal	apt	jq			-
 direnv				minimal	apt	direnv			-
-bats				minimal	apt	bats			-
+bats				minimal	fn	install_bats		-
 parallel			full	apt	parallel		-
 lsd				minimal	gh	lsd-rs/lsd		lsd-v[0-9.]+-{arch}-unknown-linux-gnu\.tar\.gz
 nvim				minimal	gh-opt	neovim/neovim		nvim-linux-{arch}\.tar\.gz
