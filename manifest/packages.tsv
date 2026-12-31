@@ -64,6 +64,8 @@ sqlite3				minimal	apt	sqlite3			-
 gawk				minimal	apt	gawk			-
 lua				minimal	apt	lua5.4			-
 luarocks			full	apt	luarocks			-
+# prettypath's launcher runs under it when present (2x faster than lua5.1)
+luajit				full	apt	luajit				-
 -				full	apt	liblua5.1-0-dev		-
 flatpak				full	apt	flatpak			-	nowsl
 -				full	apt	ruby-gtksourceview4	-	nowsl

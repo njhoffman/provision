@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.26.2] - 2026-12-31
+
+### Added
+- `luajit` in the full tier: prettypath runs under it when it is installed, about twice as fast on long lists.
+
 ## [0.26.1] - 2026-12-31
 
 ### Changed
