@@ -1,0 +1,11 @@
+# Make the outdated kept completion lists again; started by zsh-complete-warm.timer. See
+# `zsh-complete warm --help`. Linked by deploy step `zsh-complete-refresh`.
+[Unit]
+Description=Refresh kept zsh completion lists
+
+[Service]
+Type=oneshot
+ExecStart=%h/.shell/scripts/zsh-complete warm --idle
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=20min

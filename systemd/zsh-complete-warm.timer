@@ -1,0 +1,12 @@
+# Every half hour; warm --idle does nothing while the computer is busy, or when no list is outdated.
+[Unit]
+Description=Refresh kept zsh completion lists when idle
+ConditionACPower=true
+
+[Timer]
+OnStartupSec=10min
+OnUnitActiveSec=30min
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

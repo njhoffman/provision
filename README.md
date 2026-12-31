@@ -133,7 +133,7 @@ Run in order; preflight, packages and rc stop the run when they fail.
 | `claude` | Links `claude/commands/` into `~/.claude/commands/` and merges the hooks into `~/.claude/settings.json`, leaving other settings alone |
 | `clipd` | Creates `~/.config/clipd/config.toml` from `share/clipd/config.example.toml`; on X hosts links, enables and starts the `clipd` user unit (full tier) |
 | `kdeconnect` | Links, enables and starts the `kdeconnect` and `kdeconnect-resume` user units, so paired devices connect from login on without the app (full tier, GUI hosts) |
-| `zsh-complete-refresh` | Links the weekly completion refresh units and enables the timer (full tier) |
+| `zsh-complete-refresh` | Links the units of the weekly completion refresh and of the kept completion lists (every 30 min, when idle) and enables their timers (full tier) |
 | `notify` | Links and enables the `notify-daemon` user unit, which makes the daemon chosen by `SHELL_NOTIFY_DAEMON` (notifyd by default) own notifications at each login, and runs `notify-daemon ensure` once (full tier, desktop hosts with a systemd user manager and an installed daemon) |
 | `gsettings` | Desktop settings from [manifest/gsettings.tsv](manifest/gsettings.tsv), the GTK, icon and cursor themes among them (full tier, GUI hosts) |
 | `theme` | Toolkit themes: builds the Tokyonight-Dark-Storm GTK theme into `~/.themes` (pinned commit), sets the GTK 2, Qt, KDE and cursor keys in [manifest/theme.tsv](manifest/theme.tsv), leaving the rest of those files alone, and picks that theme with `desktop-theme` where none is chosen yet; GTK 3 and 4 come from the dotfiles (full tier, GUI hosts) |

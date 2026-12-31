@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-30
+
+### Added
+- The `zsh-complete-refresh` step also links and enables `zsh-complete-warm.timer`: every half hour on AC power it makes
+  outdated kept completion lists again (`zsh-complete warm --idle`, `~/.shell` 0.271.0).
+
 ## [0.25.0] - 2026-12-30
 
 ### Added

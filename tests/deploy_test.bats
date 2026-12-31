@@ -1736,17 +1736,19 @@ SH
   [ "$output" = "$(printf 'mpd full apt mpd nowsl\nplayerctl full apt playerctl nowsl')" ]
 }
 
-@test "zsh-complete-refresh step: links both units and enables only the timer" {
+@test "zsh-complete-refresh step: links the units and enables only the timers" {
   mkdir -p "$TMP_HOME/bin"
   printf '#!/bin/sh\necho "$*" >>"%s/systemctl.log"\ncase "$*" in *is-enabled*) exit 1;; esac\n' "$TMP_HOME" >"$TMP_HOME/bin/systemctl"
   chmod +x "$TMP_HOME/bin/systemctl"
   run _lib "export XDG_CONFIG_HOME='$TMP_HOME/.config' PATH='$TMP_HOME/bin':\$PATH; . '$DEPLOY_ROOT/steps/46-zsh-complete-refresh.sh' && step_run"
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
-  for u in service timer; do
-    [ "$(readlink "$TMP_HOME/.config/systemd/user/zsh-complete-refresh.$u")" = "$DEPLOY_ROOT/systemd/zsh-complete-refresh.$u" ]
+  for u in refresh.service refresh.timer warm.service warm.timer; do
+    [ "$(readlink "$TMP_HOME/.config/systemd/user/zsh-complete-$u")" = "$DEPLOY_ROOT/systemd/zsh-complete-$u" ]
+    [ -f "$DEPLOY_ROOT/systemd/zsh-complete-$u" ]
   done
   grep -q 'enable --now zsh-complete-refresh.timer' "$TMP_HOME/systemctl.log"
-  ! grep -q 'enable --now zsh-complete-refresh.service' "$TMP_HOME/systemctl.log"
+  grep -q 'enable --now zsh-complete-warm.timer' "$TMP_HOME/systemctl.log"
+  ! grep -q 'enable --now .*\.service' "$TMP_HOME/systemctl.log"
   grep -q '^Persistent=true$' "$DEPLOY_ROOT/systemd/zsh-complete-refresh.timer"
 }
 
