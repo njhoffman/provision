@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-31
+
+### Changed
+- `deploy --with repos` clones `njhoffman/ai-ask`, the new name of `claude-ask`.
+
 ## [0.26.0] - 2026-12-30
 
 ### Added

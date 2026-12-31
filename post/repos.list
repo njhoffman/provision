@@ -28,7 +28,7 @@ njhoffman/nvim-plugins install
 
 # --- other own projects and tools ---
 njhoffman/provision
-njhoffman/claude-ask install
+njhoffman/ai-ask install
 njhoffman/atlas
 njhoffman/repo-refs
 # the zsh-autosuggestions fork zinit loads (zsh/plugins/widgets.zsh); its own clone here is for work on it
