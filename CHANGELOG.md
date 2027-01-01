@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.28.0] - 2027-01-01
+
+### Added
+- Step `git` (full tier, Ubuntu): git from the git-core PPA where the release's own is older than 2.54, the first that runs hooks
+  from the git configuration. The dotfiles use one to follow the CI runs of every push.
+
 ## [0.27.0] - 2026-12-31
 
 ### Changed

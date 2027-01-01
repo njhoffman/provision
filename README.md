@@ -121,6 +121,7 @@ Run in order; preflight, packages and rc stop the run when they fail.
 |---|---|
 | `preflight` | Checks before changing anything: repo at `~/.shell`, Debian/Ubuntu, bash 5+, sudo, network, disk space; reports GUI/WSL |
 | `packages` | apt rows of [manifest/packages.tsv](manifest/packages.tsv), plus the en_US.UTF-8 locale |
+| `git` | git from the git-core PPA where Ubuntu's is older than 2.54, the first with hooks in `~/.gitconfig` (full tier, Ubuntu; sudo) |
 | `tools` | The manifest's non-apt rows: GitHub releases (fzf, nvim, lsd and others newer than apt), the Go and Rust toolchains, `go`, `cargo`, `pnpm` and `uv` programs, `ghq` clones, `url` scripts, and function rows into `~/.local/bin` / `~/.local/opt` |
 | `rc` | Links `~/.profile`, `~/.bashrc`, `~/.zshrc` and the rest to `~/.shell/rc/`, `~/bin` to `scripts/`, writes the tier file, enables `.githooks/` |
 | `ssh` | Adds `Include ~/.shell/share/ssh/config` (inside `Host *`) at the end of `~/.ssh/config`, so host entries above it override the shared defaults (ControlMaster, keepalives); creates the file when missing, backs it up before appending, and makes `~/.ssh/sockets` (mode 700) |

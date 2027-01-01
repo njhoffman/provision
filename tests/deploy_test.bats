@@ -2802,6 +2802,67 @@ SH
   [ ! -e "$TMP_HOME/cmd.log" ] || ! grep -q apt-get "$TMP_HOME/cmd.log"
 }
 
+# git step: $TMP_HOME/git-version is what git reports, $TMP_HOME/git-next what apt-get installs.
+_git_step() {
+  mkdir -p "$TMP_HOME/bin"
+  [ -e "$TMP_HOME/os-release" ] || printf 'ID=ubuntu\nVERSION_CODENAME=resolute\n' >"$TMP_HOME/os-release"
+  [ -e "$TMP_HOME/git-version" ] || echo 2.53.0 >"$TMP_HOME/git-version"
+  [ -e "$TMP_HOME/git-next" ] || echo 2.56.1 >"$TMP_HOME/git-next"
+  : >"$TMP_HOME/cmd.log"
+  cat >"$TMP_HOME/bin/curl" <<SH
+#!/bin/sh
+echo "curl \$*" >>"$TMP_HOME/cmd.log"
+case "\$*" in */Release) [ ! -e "$TMP_HOME/norelease" ]; exit ;; esac
+while [ \$# -gt 0 ]; do [ "\$1" = -o ] && { echo KEY >"\$2"; exit 0; }; shift; done
+SH
+  printf '#!/bin/sh\ncat\n' >"$TMP_HOME/bin/gpg"
+  printf '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n' >"$TMP_HOME/bin/sudo"
+  printf '#!/bin/sh\necho "git version $(cat "%s/git-version")"\n' "$TMP_HOME" >"$TMP_HOME/bin/git"
+  cat >"$TMP_HOME/bin/apt-get" <<SH
+#!/bin/sh
+echo "apt-get \$*" >>"$TMP_HOME/cmd.log"
+case "\$*" in *install*) cp "$TMP_HOME/git-next" "$TMP_HOME/git-version" ;; esac
+SH
+  chmod +x "$TMP_HOME/bin/"*
+  _lib "GIT_OS_RELEASE='$TMP_HOME/os-release'
+    export APT_KEYRINGS_DIR='$TMP_HOME/keyrings' APT_SOURCES_DIR='$TMP_HOME/sources' PATH='$TMP_HOME/bin':\$PATH
+    . '$DEPLOY_ROOT/steps/21-git.sh' && step_run"
+}
+
+@test "git step: an old git is upgraded from the git-core PPA; a second run changes nothing" {
+  DRY_RUN=1 run _git_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [[ $output == *'2.53.0 -> 2.54 or newer'* ]]
+  [ ! -s "$TMP_HOME/cmd.log" ] && [ ! -e "$TMP_HOME/sources/git-core.list" ]
+  run _git_step
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output"; false; }
+  [ "$(cat "$TMP_HOME/sources/git-core.list")" = "deb [signed-by=$TMP_HOME/keyrings/git-core.gpg] https://ppa.launchpadcontent.net/git-core/ppa/ubuntu resolute main" ]
+  grep -q 'curl .*search=0xF911AB184317630C59970973E363C90F8F1B6217' "$TMP_HOME/cmd.log"
+  grep -q 'apt-get install -y --no-install-recommends git$' "$TMP_HOME/cmd.log"
+  run _git_step
+  [ "$status" -eq 0 ]
+  [[ $output == *2.56.1* ]]
+  [ ! -s "$TMP_HOME/cmd.log" ]
+}
+
+@test "git step: no source for a release the PPA lacks or for Debian; a git that stays old fails" {
+  touch "$TMP_HOME/norelease"
+  run _git_step
+  [ "$status" -eq 0 ]
+  [[ $output == *'nothing for resolute'* ]]
+  [ ! -e "$TMP_HOME/sources/git-core.list" ]
+  printf 'ID=debian\nVERSION_CODENAME=trixie\n' >"$TMP_HOME/os-release"
+  run _git_step
+  [ "$status" -eq 0 ]
+  [[ $output == *'Ubuntu only'* ]]
+  [ ! -s "$TMP_HOME/cmd.log" ]
+  rm "$TMP_HOME/os-release" "$TMP_HOME/norelease"
+  echo 2.53.0 >"$TMP_HOME/git-next"
+  run _git_step
+  [ "$status" -ne 0 ]
+  [[ $output == *'still 2.53.0'* ]]
+}
+
 # tailscale step with stubs like the sunshine step's; tailscaled is enabled and
 # running once $TMP_HOME/st/up exists, logged in once $TMP_HOME/st/login does.
 _tailscale_step() {
